@@ -1,0 +1,30 @@
+I've converted the Lunar Lander to a ptasm source, LUNAR.ASM. My checker assembles it to the same bytes as the hex dump, all 1720 from $0300 to $09B7. I couldn't run ptasm here, so please build it once to confirm. Use ptasm -65 -b -fFF LUNAR.ASM LUNAR.BIN; the -fFF fills $03B9–$04FF with $FF, as in the dump. LUNAR.BIN is the dump converted to binary, so you can compare your build against it.
+
+How it was built
+
+Main program and subroutines ($0300–$0670): written from the magazine listing, keeping its labels and comments. The listing shows no operands, so I wrote them from the object bytes. Zero-page addresses are plain numbers (STA $0A); jumps and branches use the labels.
+TIM routines: equates with the official names: START, CRLF, WROB, WRT, RDT, SPACE and HEXIT. HEXIT ($73EB) is the "convert to hex" call.
+String routines ($0671–$09B7): the article only prints these as a hex block, so I rebuilt them from the dump.
+OUT OF FUEL follows the article's example exactly, comments included.
+The others use the same code with the text as .TEXT, and CR/LF/BEL as .BYTE.
+All ten routines start at the addresses in the article's table.
+BURN OUT OF RANGE ($0967) starts with JSR CRLF. That's the "preceded by a Carriage Return and Line Feed" exception the article mentions.
+
+Differences from the magazine listing
+
+$053C: the listing has LDA A5 07, but the next address is $053F, so the printed listing is one byte short. The dump has AD 07 00 (absolute LDA), which fits the addresses. TASM would assemble that as zero page, so it's written as .BYTE $AD,$07,$00.
+$0603 and $0609: these are the self-modifying "boxes" in PRINT STRING. The dump holds $0785 and $AB, the values left by the last call (the HEADINGS string), so the source uses those.
+
+Labels and comments I changed
+
+Spaces became _ (PRINT_NEXT, GRAVITY_ADD, LOOP_1…). "BURN O.R." became BURN_OR and "BURNSUBT." became BURNSUBT.
+Names used twice in the article got distinct names:
+PRINT STRING's OUT became OUT_PS.
+HEIGHT's OUT 1 / OUT 2 became OUT_1H / OUT_2H. VELOCITY's stay OUT_1 / OUT_2.
+The section titles FUEL SUBTRACT, VELOCITY, INC TIME, PRINT STRING and PRINT DATA became entry labels. The HEIGHT section's entry became HEIGHT_SUB, because the main program already uses HEIGHT.
+The string routines got a PR_ prefix (PR_PERFECT, PR_STRANDED…), because PERFECT, STRANDED and TRY_AGAIN are already labels in the main program.
+Labels longer than 7 characters are on a line of their own, to keep the columns aligned.
+The BPL at $064E jumps to $0651, which has no label, so it's written BPL $+3.
+The = sign in the comments is written as >=.
+
+I didn't check the string bytes against the scanned hex block on page 215. I relied on the dump instead: the text reads correctly and every length matches its routine's CPY value. One oddity: CREAMED prints 41 of its 42 bytes, so the fourth BEL at $0942 is stored but never sent.

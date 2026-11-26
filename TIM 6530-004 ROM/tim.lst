@@ -1,0 +1,798 @@
+0001   0000             ;       'TIM VERSION 1.0 - MEM PAGE 0'
+0002   0000             ;
+0003   0000             ; Typed in by Martin Hoffmann-Vetter 2004
+0004   0000             ; 
+0005   0000             ; Checked in TIM Simulator
+0006   0000             ; and corrected (the : of LH command changed to ;)  
+0007   0000             ; Hans Otten, 2023
+0008   0000             ; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+0009   0000             ;
+0010   0000             ;  PROMPTING CHARACTER IS A PERIOD (.)
+0011   0000             ;  -----------------------------------
+0012   0000             ;
+0013   0000             ;
+0014   0000             ;  DISPLAY COMMANDS
+0015   0000             ;  ----------------
+0016   0000             ;
+0017   0000             ;  .R          DISPLAY REGISTERS (PC,F,A,X,Y,SP)
+0018   0000             ;  .M  ADDR    DISPLAY MEMORY ( 8 BYTES BEGINNING AT ADDR )
+0019   0000             ;
+0020   0000             ;
+0021   0000             ;  ALTER COMMAND (:)
+0022   0000             ;  -----------------
+0023   0000             ;  .:  DATA      ALTERS PREVIOUSLY DISPLAYED ITEM OR NEXT ITEM
+0024   0000             ;
+0025   0000             ;
+0026   0000             ;  PAPER TAPE I/O COMMANDS
+0027   0000             ;  ------------------------
+0028   0000             ;
+0029   0000             ;  .LH                   LOAD HEX TAPE
+0030   0000             ;  .WB ADDR1 ADDR2       WRITE BNPF TAPE (FROM LOW ADDR1 TO HIGH ADDR2)
+0031   0000             ;  .WH ADDR1 ADDR2       WRITE HEX TAPE (FROM LOW ADDR1 TO HIGH ADDR2)
+0032   0000             ;
+0033   0000             ;  CONTROL COMMANDS
+0034   0000             ;  ----------------
+0035   0000             ;
+0036   0000             ;  .G                    GO, CONTINUE EXECUTION FROM CIRRENT PC ADDRESS
+0037   0000             ;
+0038   0000             ;  .H                    TOGGLES HIGH-SPEED-READER OPTION
+0039   0000             ;                          (IF ITS ON, TURNS IT OFF; IF OFF, TURNS ON
+0040   0000             ;
+0041   0000             ;  BRK AND NMI ENTRY POINTS TO TIM
+0042   0000             ;  -------------------------------
+0043   0000             ;
+0044   0000             ;      TIM IS NORMALLY ENTERED WHEN A 'BRK' INSTRUKTION IS
+0045   0000             ;          ENCOUNTERED DURING PROGRAM EXECUTION.  AT THAT
+0046   0000             ;          TIME CPU REGISTERS ARE OUTPUT:    PC F A X Y SP
+0047   0000             ;          AND CONTROL IS GIVEN TO THE KEYBOARD.
+0048   0000             ;      USER MAY ENTER TIM BY PROGRAMMED BRK OR INDUCED NMI.  NMI
+0049   0000             ;          ENTRIES CAUSE A '#' TO PRECEDE THE '.' IN THE CPU REGISTER
+0050   0000             ;          PRINTOUT FORMAT
+0051   0000             ;
+0052   0000             ;  NON-BRK INTRO (EXTERNAL DEVICE) INTERRUPT HANDLING
+0053   0000             ;  --------------------------------------------------
+0054   0000             ;
+0055   0000             ;      A NON-BRK INTRO INTERRUPT CAUSES AN INDIRECT JUMP TO THE ADDRESS
+0056   0000             ;          LOCATED AT 'UINT' (HEX FFF8).  THIS LOCATION CAN BE SET
+0057   0000             ;          USING THE ALTER CMD, OR LOADED AUTOMATICALLY IN PAPER TAPE
+0058   0000             ;          FROM WITH THE LH CMD IF THE USER ASSIGNS HIS INTRO INTERRUPT
+0059   0000             ;          VECTOR TO $FFF8 IN THE SOURCE ASSEMBLY PROGRAM.
+0060   0000             ;      IF NOT RESET BY THE USER, UINT IS SET TO CAUSE EXTERNAL
+0061   0000             ;          DEVICE INTERRUPTS TO ENTER TIM AS NMI'S.  I.E.,
+0062   0000             ;          IF A NMI OCOURS WITHOUT AN INDUCED NMI SIGNAL, IT IS
+0063   0000             ;          AN EXTERNAL DEVICE INTERRUPT.
+0064   0000             ;
+0065   0000             ;  SETTING AND RESETTING PROGRAM BREAKPOINTS
+0066   0000             ;  -----------------------------------------
+0067   0000             ;
+0068   0000             ;      BREAKPOINTS ARE SET AND RESET USING THE MEMORY DISPLAY
+0069   0000             ;          AND ALTER COMMANDS.  BRK HAS A '00' OPERATION CODE.
+0070   0000             ;      TO SET A BREAKPOINT SIMPLY DISPLAY THE MEMORY LOCATION
+0071   0000             ;          (FIRST INSTRUCTION BYTE) AT WHICH THE BREAKPOINT IS
+0072   0000             ;          TO BE PLACED THEN ALTER THE LOCATION TO '00'.  THERE IS
+0073   0000             ;          NO LIMIT TO THE NUMBER OF BREAKPOINTS THAT CAN BE
+0074   0000             ;          ACTIVE AT ONE TIME.
+0075   0000             ;      TO RESET A BREAKPOINT, RESTORE THE ALTERED MEMORY LOCATION
+0076   0000             ;          TO ITS ORIGINAL VALUE.
+0077   0000             ;      WHEN AND IF A BREAKPOINT IS ENCOUNTERED DURING EXECUTION,
+0078   0000             ;          THE BREAKPOINT DATA PRECEDEC BY AN ':' IS DISPLAYED.
+0079   0000             ;          THE PROGRAM COUNTER VALUE DISPLAYED IS THE BRK
+0080   0000             ;          INSTRUCTION LOCATION + 1.
+0081   0000             ;
+0082   0000             ;  -------------------------------------------------------------------
+0083   0000             ;
+0084   0000             MDBK   =%00010110        ; X,X,X,POR,DATA-AVAIL,GOT-DATA,SERIAL-OUT,IN
+0085   0000             DAVAIL =$08
+0086   0000             GOTDAT =$04
+0087   0000             IOBASE =$6E00
+0088   0000             MPA    =IOBASE+0
+0089   0000             MDA    =IOBASE+1
+0090   0000             MPB    =IOBASE+2
+0091   0000             MDB    =IOBASE+3
+0092   0000             MCLKIT =IOBASE+4
+0093   0000             MCLKRD =IOBASE+4
+0094   0000             MCLKIF =IOBASE+5
+0095   0000             UINT   =$FFF8
+0096   0000             NCMDS  =7
+0097   0000             MP0    =$7000
+0098   0000             MP1    =$7100
+0099   0000             MP2    =$7200
+0100   0000             MP3    =$7300
+0101   0000             ;
+0102   0000             ;  ZERO PAGE MONITOR RESERVE AREA
+0103   0000             ;
+0104   0000             CRDLY  =227              ;DELAY FOR CR IN BIT-TIMES
+0105   0000             WRAP   =228              ;ADDRESS WRAP-AROUND FLAG
+0106   0000             DIFF   =229
+0107   0000             HSPTR  =231
+0108   0000             HSROP  =232
+0109   0000             PREVC  =233
+0110   0000             MAJORT =234
+0111   0000             MINORT =235
+0112   0000             ACMD   =236
+0113   0000             TMP0   =238
+0114   0000             TMP2   =240
+0115   0000             TMP4   =242
+0116   0000             TMP6   =244
+0117   0000             PCL    =246
+0118   0000             PCH    =247
+0119   0000             FLGS   =248
+0120   0000             ACC    =249
+0121   0000             XR     =250
+0122   0000             YR     =251
+0123   0000             SP     =252
+0124   0000             SAVX   =253
+0125   0000             TMPC   =254
+0126   0000             TMPC2  =255
+0127   0000             RCNT   =TMPC
+0128   0000             LCNT   =TMPC2
+0129   0000             ;
+0130   0000             ;  64 BYTE RAM MONITOR RESERVE AREA
+0131   0000             ;
+0132   0000             RAM64  =$FFC0
+0133   FFC0                    *=RAM64
+0134   FFC0             ;       .PAGE 'MP0 TIM PAGE 0'
+0135   FFC0             ;
+0136   FFC0             ;
+0137   FFC0             ;  TIM PAGE 0 (RELATIVE)
+0138   7000                    *=MP0
+0139   7000             ;
+0140   7000 85 F9       NMINT  STA ACC
+0141   7002 A9 23              LDA #'#'           ; SET A=# TO INDICATE NMINT ENTRY
+0142   7004 D0 55              BNE B3            ; JMP B3
+0143   7006             ;
+0144   7006 A9 16       RESET  LDA #MDBK         ; INIT DIR REG, PCR IC 1 RELOCATES
+0145   7008             ;
+0146   7008 8D 03 6E           STA MDB
+0147   700B             ;
+0148   700B A2 08              LDX #8            ; X=0
+0149   700D BD F7 73    R1     LDA INTVEC-1,X    ; INITALIZE INT VECTORS
+0150   7010 9D F7 FF           STA UINT-1,X
+0151   7013 CA                 DEX
+0152   7014 D0 F7              BNE R1
+0153   7016             ;
+0154   7016 86 EA              STX MAJORT        ; INIT MAJOR T COUNT To ZERO
+0155   7018 86 E7              STX HSPTR         ; CLEAR HSPTR FLAGS
+0156   701A 86 E8              STX HSROP
+0157   701C CA                 DEX               ; X=FF
+0158   701D 9A                 TXS               ; SP=FF
+0159   701E             ;
+0160   701E             ;                        ; COMPUTE BIT-TIME CONSTANT, X=FF
+0161   701E             ;
+0162   701E A0 01              LDY #1            ; SET TO MEASURE 2 BITS
+0163   7020 84 E3              STY CRDLY         ;INIT OR DELAY TIME PARAMETER
+0164   7022 AD 02 6E    R0     LDA MPB           ; WAIT FOR START
+0165   7025 4A                 LSR A
+0166   7026 90 FA              BCC R0
+0167   7028             ;
+0168   7028 8E 04 6E    R2     STX MCLKIT        ; START CLOCK INITIALLY WITH FF
+0169   702B AD 05 6E    R3     LDA MCLKIF
+0170   702E 10 04              BPL R4
+0171   7030 E6 EA              INC MAJORT        ; COUNT MAJOR T
+0172   7032 D0 F4              BNE R2            ; GO RESTART CLOCK WITH X = FF
+0173   7034             ;
+0174   7034 98          R4     TYA
+0175   7035 4D 02 6E           EOR MPB
+0176   7038 29 01              AND #1
+0177   703A F0 EF              BEQ R3            ; WAIT FOR Y BIT 0 AND SERIAL-IN NOT EQU
+0178   703C 88                 DEY
+0179   703D 10 EC              BPL R3            ; LOOP UNTIL START OF BIT 2
+0180   703F             ;
+0181   703F AD 04 6E           LDA MCLKRD
+0182   7042 49 FF              EOR #$FF          ; COMPLEMENT RESIDOE
+0183   7044 4A          R5     LSR A             ; HALF IT
+0184   7045 46 EA              LSR MAJORT        ; HALF MAJOR
+0185   7047 90 02              BCC R6
+0186   7049 09 80              ORA #$80          ; PROPAGETE HC TO LC
+0187   704B C8          R6     INY
+0188   704C F0 F6              BEQ R5
+0189   704E 85 EB              STA MINORT
+0190   7050             ;
+0191   7050 58                 CLI               ; ENABLE INTS
+0192   7051 00                 BRK               ; ENTER TIM BY BRK
+0193   7052             ;
+0194   7052 85 F9       INTRQ  STA ACC           ; SAVE ACC
+0195   7054 68                 PLA               ; FLAGS TO A
+0196   7055 48                 PHA               ; RESTORE STACK STATUS
+0197   7056 29 10              AND #$10          ; TEST BRK FLAG
+0198   7058 F0 27              BEQ BX            ; USER INTERRUPT
+0199   705A             ;
+0200   705A 0A                 ASL A             ; SET A=SPACE (10 X 2 = 2C)
+0201   705B 85 FE       B3     STA TMPC          ; SAVE INT TYPE FLAG
+0202   705D D8                 CLD               ; CLEAR DECIMAL MODE
+0203   705E 4A                 LSR A             ; # IS ODD, SPACE IS EVEN
+0204   705F                                      ; SET CY FOR PC BRK CORRECTION
+0205   705F             ;
+0206   705F 86 FA              STX XR            ; SAVE X
+0207   7061 84 FB              STY YR            ; Y
+0208   7063 68                 PLA
+0209   7064 85 F8              STA FLGS          ; FLAGS
+0210   7066 68                 PLA
+0211   7067 69 FF              ADC #$FF          ; CY SET TO PC-1 FOR BRK
+0212   7069 85 F6              STA PCL
+0213   706B 68                 PLA
+0214   706C 69 FF              ADC #$FF
+0215   706E 85 F7              STA PCH
+0216   7070 BA                 TSX
+0217   7071 86 FC              STX SP            ; SAVE ORIG SP
+0218   7073             ;
+0219   7073 20 8A 72    B5     JSR CRLF
+0220   7076 A6 FE              LDX TMPC
+0221   7078             ;
+0222   7078 A9 2A              LDA #'*'
+0223   707A 20 C0 72           JSR WRTWO
+0224   707D A9 52              LDA #'R'           ; SET FOR R DISPLAY TO PERMIT
+0225   707F D0 16              BNE S0            ;   IMMEDIATE ALTER FOLLOWING BREAKPOINT.
+0226   7081             ;
+0227   7081 A5 F9       BX     LDA ACC
+0228   7083 6C F8 FF           JMP (UINT)        ; CONTROL TO USER INTRQ SERVICE ROUTINE
+0229   7086             ;
+0230   7086 A9 00       START  LDA #0            ;NEXT COMMAND FROM USER
+0231   7088 85 E7              STA HSPTR         ;CLEAR H. S. PAPER TAPE FLAG
+0232   708A 85 E4              STA WRAP          ;CLEAR ADDRESS WRAP-AROUND FLAG
+0233   708C 20 8A 72           JSR CRLF
+0234   708F A9 2E              LDA #'.'           ; TYPE PROMPTING '.'
+0235   7091 20 C6 72           JSR WROC
+0236   7094 20 E9 72           JSR RDOC          ; READ CMD, CHAR RETURNED In A
+0237   7097             ;
+0238   7097 A2 06       S0     LDX #NCMDS-1      ; LOCK-UP CMD
+0239   7099 DD 06 71    S1     CMP CMDS,X
+0240   709C D0 19              BNE S2
+0241   709E             ;
+0242   709E A5 FD              LDA SAVX          ; SAVE PRIVIOUS CMD
+0243   70A0 85 E9              STA PREVC
+0244   70A2 86 FD              STX SAVX          ; SAVE CURRENT CMD INDEX
+0245   70A4 A9 71              LDA #MP1/256      ; JMP INDIRECT TO CMD CODE
+0246   70A6 85 ED              STA ACMD+1        ;   ALL CMD CODE BEGINS ON MP1
+0247   70A8 BD 0D 71           LDA ADRS,X
+0248   70AB 85 EC              STA ACMD
+0249   70AD E0 03              CPX #3            ; IF :, R OR M (0, 1, OR 2) SPACE 2
+0250   70AF B0 03              BCS IJMP
+0251   70B1 20 74 73           JSR SPAC2
+0252   70B4             ;
+0253   70B4 6C EC 00    IJMP   JMP (ACMD)
+0254   70B7             ;
+0255   70B7 CA          S2     DEX
+0256   70B8 10 DF              BPL S1            ; LOOP FOR ALL CMDS
+0257   70BA             ;
+0258   70BA A9 3F       ERROPR LDA #'?'           ; OPERATOR ERR, TYPE '?', RESTART
+0259   70BC 20 C6 72           JSR WROC
+0260   70BF 90 C5              BCC START         ; JMP START (WROC RETURNS CY=0)
+0261   70C1             ;
+0262   70C1 38          DCMP   SEC               ; TMP2-TMP0 DOUBLE SUBTRACT
+0263   70C2 A5 F0              LDA TMP2
+0264   70C4 E5 EE              SBC TMP0
+0265   70C6 85 E5              STA DIFF
+0266   70C8 A5 F1              LDA TMP2+1
+0267   70CA E5 EF              SBC TMP0+1
+0268   70CC A8                 TAY               ; RETURN HIGH ORDER PART IN Y
+0269   70CD 05 E5              ORA DIFF          ; OR LO FOR EQU TEST
+0270   70CF 60                 RTS
+0271   70D0             ;
+0272   70D0 A5 EE       PUTP   LDA TMP0          ; MOVE TMP0 TO PCH,PCL
+0273   70D2 85 F6              STA PCL
+0274   70D4 A5 EF              LDA TMP0+1
+0275   70D6 85 F7              STA PCH
+0276   70D8 60                 RTS
+0277   70D9             ;
+0278   70D9 A9 00       ZTMP   LDA #0            ; CLEAR REGS
+0279   70DB 95 EE              STA TMP0,X
+0280   70DD 95 EF              STA TMP0+1,X
+0281   70DF 60                 RTS
+0282   70E0             ;
+0283   70E0             ;  READ AND STORE BYTE.  NO STORE IF SPACE OR RCNT=0.
+0284   70E0             ;
+0285   70E0 20 B3 73    BYTE   JSR RDOB          ; CHAR IN A, CY=0 IF SP
+0286   70E3 90 10              BCC BY3           ; SPACE
+0287   70E5             ;
+0288   70E5 A2 00              LDX #0            ; STORE BYTE
+0289   70E7 81 EE              STA (TMP0,X)
+0290   70E9             ;
+0291   70E9 C1 EE              CMP (TMP0,X)      ; TEST FOR VALID WRITE (RAM)
+0292   70EB F0 05              BEQ BY2
+0293   70ED 68                 PLA               ; ERR, CLEAR JSR ADR IN STACK
+0294   70EE 68                 PLA
+0295   70EF 4C BA 70           JMP ERROPR
+0296   70F2             ;
+0297   70F2 20 7C 72    BY2    JSR CADD          ; INCR CKSUM
+0298   70F5 20 97 73    BY3    JSR INCTMP        ; GO INCR TMPC ADR
+0299   70F8 C6 FE              DEC RCNT
+0300   70FA 60                 RTS
+0301   70FB             ;
+0302   70FB A9 F8       SETR   LDA #FLGS         ; SET TO ACCESS REGS
+0303   70FD 85 EE              STA TMP0
+0304   70FF A9 00              LDA #0
+0305   7101 85 EF              STA TMP0+1
+0306   7103 A9 05              LDA #5
+0307   7105 60                 RTS
+0308   7106             ;
+0309   7106 3A          CMDS   .BYTE ':'
+0310   7107 52                 .BYTE 'R'
+0311   7108 4D                 .BYTE 'M'
+0312   7109 47                 .BYTE 'G'
+0313   710A 48                 .BYTE 'H'
+0314   710B 4C                 .BYTE 'L'
+0315   710C 57                 .BYTE 'W'         ; W MUST BE LAST CMD IN CHAIN
+0316   710D 3A          ADRS   .BYTE ALTER-MP1
+0317   710E 14                 .BYTE DSPLYR-MP1
+0318   710F 1C                 .BYTE DSPLYM-MP1
+0319   7110 5C                 .BYTE GO-MP1
+0320   7111 6F                 .BYTE HSP-MP1
+0321   7112 74                 .BYTE LH-MP1
+0322   7113 C2                 .BYTE WO-MP1
+0323   7114             ;       .PAGE 'MP1 TIM PAGE 1'
+0324   7114             ;
+0325   7114             ;
+0326   7114             ;  NOTE -- ALL CMD CODE MUST BEGIN ON MP1
+0327   7114             ;
+0328   7114             ;  DISPLAY REG CMD - A,P,X,Y, AND SP
+0329   7114             ;
+0330   7114 20 A6 72    DSPLYR JSR WRPC          ; WRITE PC
+0331   7117 20 FB 70           JSR SETR
+0332   711A D0 07              BNE M0            ; USE DSPLYM
+0333   711C             ;
+0334   711C 20 A4 73    DSPLYM JSR RDOA          ; READ MEM ADR INTO TMPC
+0335   711F 90 16              BCC ERRS1         ; ERR IF NO ADDR
+0336   7121 A9 08              LDA #8
+0337   7123 85 FE       M0     STA TMPC
+0338   7125 A0 00              LDY #0
+0339   7127 20 77 73    M1     JSR SPACE         ; TYPE 8 BYTES OF MEM
+0340   712A B1 EE              LDA (TMP0),Y      ; (TMP0) PRESERVED FOR POSS ALTER
+0341   712C 20 B1 72           JSR WROB
+0342   712F C8                 INY               ; INCR INDEX
+0343   7130 C6 FE              DEC TMPC
+0344   7132 D0 F3              BNE M1
+0345   7134 4C 86 70    BEQS1  JMP START
+0346   7137             ;
+0347   7137 4C BA 70    ERRS1  JMP ERROPR
+0348   713A             ;
+0349   713A             ;  ALTER LAST DISPLAYED ITEM (ADR IN TMPC)
+0350   713A             ;
+0351   713A C6 E9       ALTER  DEC PREVC         ; R INDEX = 1
+0352   713C D0 0D              BNE A3
+0353   713E             ;
+0354   713E 20 A4 73           JSR RDOA          ; CY=0 IF SP
+0355   7141 90 03              BCC A2            ; SPACE
+0356   7143 20 D0 70           JSR PUTP          ; ALTER PC
+0357   7146 20 FB 70    A2     JSR SETR          ; ALTER R*S
+0358   7149 D0 05              BNE A4            ; JMP A4 (SETR RETURNS ACC = 5)
+0359   714B 20 9A 72    A3     JSR WROA          ; ALTER M, TYPE ADR
+0360   714E A9 08              LDA #8            ; SET CNT=8
+0361   7150             ;
+0362   7150 85 FE       A4     STA RCNT
+0363   7152 20 77 73    A5     JSR SPACE         ; PRESERVES Y
+0364   7155 20 E0 70           JSR BYTE
+0365   7158 D0 F8              BNE A5
+0366   715A F0 D8       A9     BEQ BEQS1
+0367   715C             ;
+0368   715C A6 FC       GO     LDX SP
+0369   715E 9A                 TXS               ; ORIG OR NEW SP VALUE TO SP
+0370   715F A5 F7              LDA PCH
+0371   7161 48                 PHA
+0372   7162 A5 F6              LDA PCL
+0373   7164 48                 PHA
+0374   7165 A5 F8              LDA FLGS
+0375   7167 48                 PHA
+0376   7168 A5 F9              LDA ACC
+0377   716A A6 FA              LDX XR
+0378   716C A4 FB              LDY YR
+0379   716E 40                 RTI
+0380   716F             ;
+0381   716F E6 E8       HSP    INC HSROP         ; TOGGLE BIT C
+0382   7171 4C 86 70           JMP START
+0383   7174             ;
+0384   7174 20 E9 72    LH     JSR RDOC          ; READ SECOND CMD CHAR
+0385   7177 20 8A 72           JSR CRLF
+0386   717A A6 E8              LDX HSROP         ; ENABLE PTR OPTION IF SET
+0387   717C 86 E7              STX HSPTR
+0388   717E 20 E9 72    LH1    JSR RDOC
+0389   7181 C9 3B              CMP #$3B          ; FIND NEXT BCD MARK (;)
+0390   7183 D0 F9              BNE LH1
+0391   7185             ;
+0392   7185 A2 04              LDX #4
+0393   7187 20 D9 70           JSR ZTMP          ; CLEAR CKSUM REGS TMP4
+0394   718A 20 B3 73           JSR RDOB
+0395   718D D0 06              BNE LH2
+0396   718F             ;
+0397   718F A2 00              LDX #0            ; CLEAR HS ROR FLAG
+0398   7191 86 E7              STX HSPTR
+0399   7193 F0 9F              BEQ BEQS1         ; FINISHED
+0400   7195             ;
+0401   7195 85 FE       LH2    STA RCNT          ; RCNT
+0402   7197 20 7C 72           JSR CADD          ; BCD LNGH TO CKSUM
+0403   719A 20 B3 73           JSR RDOB          ; SA HO TO TMP0+1
+0404   719D 85 EF              STA TMP0+1
+0405   719F 20 7C 72           JSR CADD          ; ADD TO CKSUM
+0406   71A2 20 B3 73           JSR RDOB          ; SA LO TO TMP0
+0407   71A5 85 EE              STA TMP0
+0408   71A7 20 7C 72           JSR CADD          ; ADD TO CKSUM
+0409   71AA             ;
+0410   71AA 20 E0 70    LH3    JSR BYTE          ; BYTE SUB/R DECRS RCNT On EXIT
+0411   71AD D0 FB              BNE LH3
+0412   71AF 20 A4 73           JSR RDOA          ; CKSUM FROM HEX BCD TO TMP0
+0413   71B2 A5 F2              LDA TMP4          ; TMP4 TO TMP2 FOR DCMP
+0414   71B4 85 F0              STA TMP2
+0415   71B6 A5 F3              LDA TMP4+1
+0416   71B8 85 F1              STA TMP2+1
+0417   71BA 20 C1 70           JSR DCMP
+0418   71BD F0 BF              BEQ LH1
+0419   71BF 4C BA 70    ERRP1  JMP ERROPR
+0420   71C2             ;
+0421   71C2 20 E9 72    WO     JSR RDOC          ; RD 2ND CMD CHAR
+0422   71C5 85 FE              STA TMPC
+0423   71C7 20 77 73           JSR SPACE
+0424   71CA 20 A4 73           JSR RDOA
+0425   71CD 20 87 73           JSR T2T2         ; SA TO TMP2
+0426   71D0 20 77 73           JSR SPACE         ; SPACE BEFORE NEXT ADDRESS
+0427   71D3 20 A4 73           JSR RDOA
+0428   71D6 20 87 73           JSR T2T2          ; SA TO TMP0, EA TO TMP2
+0429   71D9 20 E9 72           JSR RDOC          ; DELAY FOR FINAL CR
+0430   71DC A5 FE              LDA TMPC
+0431   71DE             ;
+0432   71DE C9 48              CMP #'H'
+0433   71E0 D0 59              BNE WB
+0434   71E2             ;
+0435   71E2 A6 E4       WH0    LDX WRAP          ;IF ADDR HAS WRAPPED AROUND
+0436   71E4 D0 52              BNE BCCST         ;THEN TERMINATE WRITE OPERATION
+0437   71E6             ;
+0438   71E6 20 8A 72           JSR CRLF
+0439   71E9 A2 18              LDX #24
+0440   71EB 86 FE              STX RCNT          ; RCNT=24
+0441   71ED A2 04              LDX #4            ; CLEAR CKSUM
+0442   71EF 20 D9 70           JSR ZTMP
+0443   71F2             ;
+0444   71F2 A9 3B              LDA #59			 ; ;
+0445   71F4 20 C6 72           JSR WROC          ; WR BCD MARK
+0446   71F7             ;
+0447   71F7 20 C1 70           JSR DCMP          ; EA-SA (TMP0+2-TMP0) DIFF IN LOC DIFF,+1
+0448   71FA 98                 TYA               ; MS BYTE OF DIFF
+0449   71FB D0 0A              BNE WH1
+0450   71FD A5 E5              LDA DIFF
+0451   71FF C9 17              CMP #23
+0452   7201 B0 04              BCS WH1           ; DIFF GT 24
+0453   7203 85 FE              STA RCNT          ; INCR LAST RCNT
+0454   7205 E6 FE              INC RCNT
+0455   7207 A5 FE       WH1    LDA RCNT
+0456   7209 20 7C 72           JSR CADD          ; ADD TO CKSUM
+0457   720C 20 B1 72           JSR WROB          ; BCD CNT IN A
+0458   720F A5 EF              LDA TMP0+1        ; SA HO
+0459   7211 20 7C 72           JSR CADD
+0460   7214 20 B1 72           JSR WROB
+0461   7217 A5 EE              LDA TMP0          ; SA LO
+0462   7219 20 7C 72           JSR CADD
+0463   721C 20 B1 72           JSR WROB
+0464   721F             ;
+0465   721F A0 00       WH2    LDY #0
+0466   7221 B1 EE              LDA (TMP0),Y
+0467   7223             ;
+0468   7223 20 7C 72           JSR CADD          ; INC CKSUM, PRESERVES A
+0469   7226 20 B1 72           JSR WROB
+0470   7229 20 97 73           JSR INCTMP        ; INC SA
+0471   722C C6 FE              DEC RCNT
+0472   722E D0 EF              BNE WH2           ; LOOP FOR OP TO 24 BYTE
+0473   7230             ;
+0474   7230 20 9E 72           JSR WROA4         ; WRITE CKSUM
+0475   7233             ;
+0476   7233 20 C1 70           JSR DCMP
+0477   7236 B0 AA              BCS WH0           ; LOOP WHILE EA GT OR = SA
+0478   7238 4C 86 70    BCCST  JMP START
+0479   723B             ;
+0480   723B             ;
+0481   723B E6 FD       WB     INC SAVX          ; SAVX TO = NCMDS FOR ASCII SUB/R
+0482   723D A5 E4       WB1    LDA WRAP          ;IF ADDR HAS WRAPPED AROUND
+0483   723F D0 F7              BNE BCCST         ;THEN TERMINATE WRITE OPERATION
+0484   7241             ;
+0485   7241 A9 04              LDA #4
+0486   7243 85 EC              STA ACMD
+0487   7245 20 8A 72           JSR CRLF
+0488   7248 20 9A 72           JSR WROA          ; OUTPUT HEX ADR
+0489   724B             ;
+0490   724B 20 77 73    WBNPF  JSR SPACE
+0491   724E A2 09              LDX #9
+0492   7250 86 FE              STX TMPC          ; LOOP CNT =9
+0493   7252 A1 E5              LDA (TMP0-9,X)
+0494   7254 85 FF              STA TMPC2         ; BYTE TO TMPC2
+0495   7256 A9 42              LDA #'B'
+0496   7258 D0 08              BNE WBF2          ; WRITE @
+0497   725A             ;
+0498   725A A9 50       WBF1   LDA #'P'
+0499   725C 06 FF              ASL TMPC2
+0500   725E B0 02              BCS WBF2
+0501   7260 A9 4E              LDA #'N'
+0502   7262             ;
+0503   7262 20 C6 72    WBF2   JSR WROC          ; WRIRE N OR R
+0504   7265 C6 FE              DEC TMPC
+0505   7267 D0 F1              BNE WBF1          ; LOOP
+0506   7269 A9 46              LDA #'F'
+0507   726B 20 C6 72           JSR WROC          ; WRITE F
+0508   726E             ;
+0509   726E 20 97 73           JSR INCTMP
+0510   7271             ;
+0511   7271 C6 EC              DEC ACMD          ; TEST FOR MULTIPLE OF FOUR
+0512   7273 D0 D6              BNE WBNPF
+0513   7275             ;
+0514   7275 20 C1 70           JSR DCMP
+0515   7278 B0 C3              BCS WB1           ; LOOP WHILE EA GT OR = SA
+0516   727A 90 BC              BCC BCCST
+0517   727C             ;
+0518   727C 48          CADD   PHA               ; SAVE A
+0519   727D 18                 CLC
+0520   727E 65 F2              ADC TMP4
+0521   7280 85 F2              STA TMP4
+0522   7282 A5 F3              LDA TMP4+1
+0523   7284 69 00              ADC #0
+0524   7286 85 F3              STA TMP4+1
+0525   7288 68                 PLA               ; RESTORE A
+0526   7289 60                 RTS
+0527   728A             ;
+0528   728A A2 0D       CRLF   LDX #$0D
+0529   728C A9 0A              LDA #$0A
+0530   728E 20 C0 72           JSR WRTWO
+0531   7291 A6 E3              LDX CRDLY         ;BIT-TIME COUNT FOR DELAY
+0532   7293 20 1D 73    CR1    JSR DLY2          ;DELAY OF ONE BIT-TIME
+0533   7296 CA                 DEX
+0534   7297 D0 FA              BNE CR1
+0535   7299 60                 RTS
+0536   729A             ;
+0537   729A             ;  WRITE ADR FROM TMP0 STORES
+0538   729A             ;
+0539   729A A2 01       WROA   LDX #1
+0540   729C D0 0A              BNE WROA1
+0541   729E A2 05       WROA4  LDX #5
+0542   72A0 D0 06              BNE WROA1
+0543   72A2 A2 07       WROA6  LDX #7
+0544   72A4 D0 02              BNE WROA1
+0545   72A6 A2 09       WRPC   LDX #9
+0546   72A8 B5 ED       WROA1  LDA TMP0-1,X
+0547   72AA 48                 PHA
+0548   72AB B5 EE              LDA TMP0,X
+0549   72AD 20 B1 72           JSR WROB
+0550   72B0 68                 PLA
+0551   72B1             ;
+0552   72B1             ;  WRITE BYTE - A = BYTE
+0553   72B1             ;  UNPACK BYTE DATA INTO TWO ASCII CHARS: A=BYTE; X,A=CHARS
+0554   72B1             ;
+0555   72B1 48          WROB   PHA
+0556   72B2 4A                 LSR A
+0557   72B3 4A                 LSR A
+0558   72B4 4A                 LSR A
+0559   72B5 4A                 LSR A
+0560   72B6 20 58 73           JSR ASCII         ; CONVERT TO ASCII
+0561   72B9 AA                 TAX
+0562   72BA 68                 PLA
+0563   72BB 29 0F              AND #$0F
+0564   72BD 20 58 73           JSR ASCII
+0565   72C0             ;
+0566   72C0             ;  WRITE 2 CHARS - X,A = CHARS
+0567   72C0             ;
+0568   72C0 48          WRTWO  PHA
+0569   72C1 8A                 TXA
+0570   72C2 20 C6 72           JSR WRT
+0571   72C5 68                 PLA
+0572   72C6             ;
+0573   72C6             ;  WRITE SERIAL OUTPUT
+0574   72C6             ;  A = CHAR TO BE OUTPUT
+0575   72C6             ;
+0576   72C6 20 1D 73    WRT    JSR DLY2
+0577   72C9 A2 09              LDX #9
+0578   72CB             WROC   =WRT
+0579   72CB 49 FF              EOR #$FF          ; COMPLEMENT A
+0580   72CD 38                 SEC
+0581   72CE             ;
+0582   72CE 20 DA 72    WRT1   JSR OUT
+0583   72D1 20 1D 73           JSR DLY2
+0584   72D4 4A                 LSR A
+0585   72D5 CA                 DEX
+0586   72D6 D0 F6              BNE WRT1
+0587   72D8 F0 3F              BEQ RDT5
+0588   72DA                                      ; *USE BNE?
+0589   72DA             ;
+0590   72DA 48          OUT    PHA               ; SAVE A
+0591   72DB AD 02 6E           LDA MPB           ; OUTPUT BIT FROM CY
+0592   72DE 29 FD              AND #%11111101
+0593   72E0 90 02              BCC OUT1
+0594   72E2 09 02              ORA #%00000010
+0595   72E4 8D 02 6E    OUT1   STA MPB
+0596   72E7 68                 PLA               ; RESTORE A
+0597   72E8 60                 RTS
+0598   72E9             ;
+0599   72E9             ;  OUTPUT  RETURNS CHAR IN A
+0600   72E9             ;
+0601   72E9 A5 E7       RDT    LDA HSPTR         ; TEST HS PTR OPTION
+0602   72EB 4A                 LSR A
+0603   72EC B0 4F              BCS RDHSR
+0604   72EE             RDOC   =RDT
+0605   72EE A2 08              LDX #8
+0606   72F0             ;
+0607   72F0 AD 02 6E    RDT1   LDA MPB
+0608   72F3 4A                 LSR A             ; WAIT FOR START BIT
+0609   72F4 90 FA              BCC RDT1
+0610   72F6             ;
+0611   72F6 20 20 73           JSR DLY1
+0612   72F9 20 DA 72           JSR OUT           ; ECHO START BIT
+0613   72FC             ;
+0614   72FC 20 1D 73    RDT2   JSR DLY2
+0615   72FF AD 02 6E           LDA MPB           ; CY = NEXT BIT
+0616   7302 4A                 LSR A
+0617   7303 20 DA 72           JSR OUT           ; ECHO
+0618   7306             ;
+0619   7306 08                 PHP               ; SAVE BIT
+0620   7307 98                 TYA               ; Y CONTAINS CHAR BEING FORMED
+0621   7308 4A                 LSR A
+0622   7309 28                 PLP               ; RECALL BIT
+0623   730A 90 02              BCC RDT4
+0624   730C 09 80              ORA #$80          ; ADD IN NEXT BIT
+0625   730E A8          RDT4   TAY
+0626   730F CA                 DEX
+0627   7310 D0 EA              BNE RDT2          ; LOOP FOR 8 BITS
+0628   7312 49 FF              EOR #$FF          ; COMPLEMENT DATA
+0629   7314 29 7F              AND #$7F          ; CLEAR PARITY
+0630   7316             ;
+0631   7316 20 1D 73           JSR DLY2
+0632   7319 18          RDT5   CLC
+0633   731A 20 DA 72           JSR OUT           ;AND DELAY 2 HALF-BIT-TIMES
+0634   731D             ;
+0635   731D 20 20 73    DLY2   JSR DLY1
+0636   7320 48          DLY1   PHA               ; SAVE FLAGS AND A
+0637   7321 08                 PHP
+0638   7322 8A                 TXA               ; SAVE X
+0639   7323 48                 PHA
+0640   7324 A6 EA              LDX MAJORT
+0641   7326 A5 EB              LDA MINORT
+0642   7328             ;
+0643   7328 8D 04 6E    DL2    STA MCLKIT
+0644   732B             ;
+0645   732B AD 05 6E    DL3    LDA MCLKIF
+0646   732E 10 FB              BPL DL3
+0647   7330 CA                 DEX
+0648   7331 08                 PHP
+0649   7332 AD 04 6E           LDA MCLKRD        ; RESET TIMER INT FLAG
+0650   7335 28                 PLP
+0651   7336 10 F3              BPL DL3
+0652   7338             ;
+0653   7338 68                 PLA               ; RESTORE REGS
+0654   7339 AA                 TAX
+0655   733A 28                 PLP
+0656   733B 68                 PLA
+0657   733C 60          DLX    RTS
+0658   733D             ;
+0659   733D AD 02 6E    RDHSR  LDA MPB           ; LOOP ON DATA AVAIL
+0660   7340 29 08              AND #DAVAIL
+0661   7342 F0 F9              BEQ RDHSR
+0662   7344             ;
+0663   7344 AE 00 6E           LDX MPA           ; READ DATA
+0664   7347 AD 02 6E           LDA MPB           ; SEND GOT-DATA PULSE
+0665   734A 09 04              ORA #GOTDAT
+0666   734C 8D 02 6E           STA MPB
+0667   734F 29 FB              AND #%11111011
+0668   7351 8D 02 6E           STA MPB
+0669   7354 8A                 TXA
+0670   7355 29 7F              AND #$7F
+0671   7357 60                 RTS
+0672   7358             ;
+0673   7358 18          ASCII  CLC
+0674   7359 69 06              ADC #6
+0675   735B 69 F0              ADC #$F0
+0676   735D 90 02              BCC ASC1
+0677   735F 69 06              ADC #$06
+0678   7361             ;
+0679   7361 69 3A       ASC1   ADC #$3A
+0680   7363 48                 PHA               ; TEST FOR LETTER B IN ADR DURING WBNPF
+0681   7364 C9 42              CMP #'B'
+0682   7366 D0 0A              BNE ASCX
+0683   7368 A5 FD              LDA SAVX
+0684   736A C9 07              CMP #NCMDS
+0685   736C D0 04              BNE ASCX          ; NOT WB CMD
+0686   736E 68                 PLA
+0687   736F A9 20              LDA #' '          ; FOR WB, BLANK @'S IN ADR
+0688   7371 48                 PHA
+0689   7372 68          ASCX   PLA
+0690   7373 60                 RTS
+0691   7374             ;
+0692   7374 20 77 73    SPAC2  JSR SPACE
+0693   7377 48          SPACE  PHA               ; SAVE A,X,Y
+0694   7378 8A                 TXA
+0695   7379 48                 PHA
+0696   737A 98                 TYA
+0697   737B 48                 PHA
+0698   737C A9 20              LDA #' '
+0699   737E 20 C6 72           JSR WRT           ; TYPE SP
+0700   7381 68                 PLA               ; RESTORE A,X,Y
+0701   7382 A8                 TAY
+0702   7383 68                 PLA
+0703   7384 AA                 TAX
+0704   7385 68                 PLA
+0705   7386 60                 RTS
+0706   7387             ;
+0707   7387 A2 02       T2T2   LDX #2
+0708   7389 B5 ED       T2T21  LDA TMP0-1,X
+0709   738B 48                 PHA
+0710   738C B5 EF              LDA TMP2-1,X
+0711   738E 95 ED              STA TMP0-1,X
+0712   7390 68                 PLA
+0713   7391 95 EF              STA TMP2-1,X
+0714   7393 CA                 DEX
+0715   7394 D0 F3              BNE T2T21
+0716   7396 60                 RTS
+0717   7397             ;
+0718   7397             ;INCREMENT (TMP0,TMP0+1) BY 1
+0719   7397 E6 EE       INCTMP INC TMP0          ;LOW BYTE
+0720   7399 F0 01              BEQ INCT1
+0721   739B 60                 RTS
+0722   739C             ;
+0723   739C E6 EF       INCT1  INC TMP0+1        ;HIGH BYTE
+0724   739E F0 01              BEQ SETWRP
+0725   73A0 60                 RTS
+0726   73A1             ;
+0727   73A1 E6 E4       SETWRP INC WRAP          ;POINTER HAS WRAPPED AROUND - SET FLAG
+0728   73A3 60                 RTS
+0729   73A4             ;
+0730   73A4             ; READ HEX ADR; RETURN HO IN TMP0; LO IN TMP0+1 AND CY=1
+0731   73A4             ;    IF SP CY=0
+0732   73A4             ;
+0733   73A4 20 B3 73    RDOA   JSR RDOB          ; READ 2 CHAR BYTE
+0734   73A7 90 02              BCC RDOA2         ; SPACE
+0735   73A9             ;
+0736   73A9 85 EF              STA TMP0+1
+0737   73AB 20 B3 73    RDOA2  JSR RDOB
+0738   73AE 90 02              BCC RDEXIT        ; SP
+0739   73B0 85 EE              STA TMP0
+0740   73B2 60          RDEXIT RTS
+0741   73B3             ;
+0742   73B3             ;  READ HEX BYTE AND RETURN IN A, AND CY=1
+0743   73B3             ;    IF SP CY=0
+0744   73B3             ;    Y REG IS PRESERVED
+0745   73B3             ;
+0746   73B3 98          RDOB   TYA               ; SAVE Y
+0747   73B4 48                 PHA
+0748   73B5 A9 00              LDA #0            ; SET DATA = 0
+0749   73B7 85 EC              STA ACMD
+0750   73B9 20 E9 72           JSR RDOC
+0751   73BC C9 0D              CMP #$0D          ; CR?
+0752   73BE D0 06              BNE RDOB1
+0753   73C0 68                 PLA               ;YES - GO TO START
+0754   73C1 68                 PLA               ;CLEANING STACK UP FIRST
+0755   73C2 68                 PLA
+0756   73C3 4C 86 70           JMP START
+0757   73C6             ;
+0758   73C6 C9 20       RDOB1  CMP #' '           ; SPACE
+0759   73C8 D0 0A              BNE RDOB2
+0760   73CA 20 E9 72           JSR RDOC          ; READ NEXT CHAR
+0761   73CD C9 20              CMP #' '
+0762   73CF D0 0F              BNE RDOB3
+0763   73D1 18                 CLC               ; CY=0
+0764   73D2 90 12              BCC RDOB4
+0765   73D4             ;
+0766   73D4 20 EB 73    RDOB2  JSR HEXIT         ; TO HEX
+0767   73D7 0A                 ASL A
+0768   73D8 0A                 ASL A
+0769   73D9 0A                 ASL A
+0770   73DA 0A                 ASL A
+0771   73DB 85 EC              STA ACMD
+0772   73DD 20 E9 72           JSR RDOC          ; 2ND CHAR ASSUMED HEX
+0773   73E0 20 EB 73    RDOB3  JSR HEXIT
+0774   73E3 05 EC              ORA ACMD
+0775   73E5 38                 SEC               ; CY=1
+0776   73E6 AA          RDOB4  TAX
+0777   73E7 68                 PLA               ; RESTORE Y
+0778   73E8 A8                 TAY
+0779   73E9 8A                 TXA               ;SET Z & N FLAGS FOR RETURN
+0780   73EA 60                 RTS
+0781   73EB             ;
+0782   73EB C9 3A       HEXIT  CMP #$3A
+0783   73ED 08                 PHP               ; SAVE FLAGS
+0784   73EE 29 0F              AND #$0F
+0785   73F0 28                 PLP
+0786   73F1 90 02              BCC HEX09         ; 0-9
+0787   73F3 69 08              ADC #8            ; ALPHA ACC 8+CY=9
+0788   73F5 60          HEX09  RTS
+0789   73F6             ;
+0790   73F6             ;        * = MP3 + $F8
+0791   73F6 00 00       		.byte 0,0
+0792   73F8             ;
+0793   73F8 00 70       INTVEC .WORD NMINT       ; DEFAULT USER INTRQ TO NMINT
+0794   73FA 00 70              .WORD NMINT
+0795   73FC 06 70              .WORD RESET
+0796   73FE 52 70              .WORD INTRQ
+0797   7400             ;
+0798   7400                    .ENDtasm: Number of errors = 0

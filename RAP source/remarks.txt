@@ -1,0 +1,58 @@
+How RAP works:
+
+Listing: before reading each line RAP prints 16 columns ending in a line feed but no carriage return. The Teletype echoes your source from column 16, then RAP prints the address and object code into columns 0–15 of the same line. Only the first three object bytes of a line are printed.
+Line buffer: the input line is pushed onto the stack page and read back downward from $01FF.
+Tape reader: RAP sends DC1 before reading a line and DC3 after it, and toggles bit 2 of $6E02 to start and stop the reader. A backslash cancels the line.
+Tables: the symbol table grows down from the top of RAM. It's sorted, with shared name prefixes left out. The mnemonic table at $CE09–$CF00 uses the same format, and one lookup routine searches both. Each mnemonic has a class and a base opcode. The final opcode is the base plus an offset for the addressing mode, checked against an allowed-modes table, plus a small fix-up table for five irregular opcodes.
+Forward references: the address of each use goes into the undefined symbol's entry, with a placeholder byte in the code (0 for a branch, 1 for a byte, 2 for a word). When the label is defined, RAP goes through that list and patches each address.
+
+Bugs and limitations:
+
+.RES loses a carry: it adds the high bytes first. .RES 4 at $10FE gives $1002 instead of $1102.
+Memory-full check is inverted: RAP stops as soon as code comes within 256 bytes of the symbol table, wasting up to about 230 bytes. Yet if you .ORG into the last $17 bytes, it carries on and writes over the table.
+Forward references to = equates are wrong: LDA TEN before TEN = $10 assembles as AD 05 03, the address of the equate line. Define equates before using them.
+Branches need a label: BNE $300 gives a wrong offset and an R error.
+LDA Z,Y / STA Z,Y with a zero-page Z: gives an O error and the zp,X opcode instead of switching to absolute,Y.
+#$123: keeps only the low byte, with no S error.
+.END with no symbols at all: prints garbage instead of an empty symbol table.
+
+Oddities:
+
+Self-modifying code at $CC1E: it tries to flip $CC28 between RTS and LDY #. In ROM the store does nothing, so the 10 bytes after it never run. It looks like a leftover from a RAM-based version.
+Unused byte: $EC is cleared at startup and never used.
+
+Notes on the source:
+
+Not assembled from this file: RAP's RAM-size routine at $C8E2 sits in the Tiny BASIC half of the ROM. It's defined as an .EQU, with what it does explained in the comments.
+Names are mine: all labels are invented, and so are the DEMON routine names (RDT, WRT, CRLF, WROA and so on) — I named them from what the code does.
+Table comments: each line of the mnemonic table is labelled with its mnemonic, class and base opcode.
+Source format: CRLF line endings, as with your other TASM sources.
+
+I've made the bug-fixed version: RAPFIX.ASM (source) and RAPFIX.BIN (the image for $C900–$CFFF). It still fits the original 1.75 KB, starts at $C900 and calls the same DEMON routines, so it drops straight into the Super Jolt ROM area. The original stays available as RAP.ASM. Every change is marked FIX n, and the source header lists them all.
+
+What's fixed (the first seven are from my earlier list; the eighth turned up during testing and is in the original ROM too):
+
+.RES keeps the carry, so .RES 4 at $10FE now gives $1102.
+The memory-full check now stops when fewer than $17 bytes are free. Before, it stopped 256 bytes too early and didn't catch the last $17.
+Forward references to LABEL = value now get the value: LDA TEN becomes AD 10 00. An = line without a label, or one with an M error, is now ignored. Before, it overwrote the previous label's value.
+Branches to a number work: BNE $300 gives D0 FE.
+LDA/STA/ADC… Z,Y with a zero-page value now assembles as absolute,Y. LDX/STX keep zero-page,Y.
+#$123 gives an S error. Forward references like LDA #LABEL are still accepted.
+.END with no symbols prints an empty table instead of garbage.
+A label alone on a line no longer stores a spurious 00 with a U error or prints a stray character.
+
+Where the room came from: the dead self-modifying code, patch-space NOPs, unused bytes, and some merged or fall-through routines. I also moved the mnemonic table, unchanged, to the top of the ROM ($CF07–$CFFF). Two bytes are still free.
+
+How it was tested: all on the simulator, running the real code. ptasm assembles the source with 0 errors.
+
+Your example: the listing is identical to the original ROM's, character for character.
+Each fix: a targeted test with the expected bytes checked.
+Generated 404-line program: all addressing modes, forward references, .RES and branches. The fixed RAP's object code matches ptasm on all 845 bytes. The original differs on 794, because of the .RES bug.
+Range errors: they match ptasm's 15. RAP reports a forward branch that's out of range on the label's line, as the original did.
+
+Still as in the original:
+
+The operand of = must already be defined.
+Zero-page labels must be defined before use, or they assemble as absolute.
+
+To try it in the TIM/Jolt Simulator, put RAPFIX.BIN over bytes $0900–$0FFF of joltsw.bin (the $C900 range) and regenerate joltsw.inc.

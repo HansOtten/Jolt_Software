@@ -1,0 +1,1315 @@
+0001   0000             ;
+0002   0000             ; Tiny Basic Tom Pittmman
+0003   0000             ;
+0004   0000             ; reconstructed version of the Superjolt in ROM
+0005   0000             ; delivers byte for byt equal version of binary C000-C900
+0006   0000             ;
+0007   0000             ; Hans Otten, 2023 based on reconstructed KIM-1 versions 
+0008   0000             ;
+0009   0000             ; TASM syntax
+0010   0000             ;
+0011   0000             
+0012   0000             GETCH    = $$72E9          ; TIM character input routine
+0013   0000             OUTCH    = $72C6           ; TIM character output routine
+0014   0000             MPB      = $6E02           ; TIM  TTY port
+0015   0000             FREERAM  = $0200          ; Start of free RAM for program storage. must be page boundary
+0016   0000             
+0017   0000             
+0018   0000             
+0019   0000             ;
+0020   0000             ; Tiny Basic starts here
+0021   0000             ;
+0022   1000                      .org     $1000             ; Start of Basic.
+0023   1000             START
+0024   1000             
+0025   1000 4C 85 10    CV       JMP      COLD_S            ; Cold start vector
+0026   1003 4C BD 10    WV       JMP      WARM_S            ; Warm start vector
+0027   1006 4C E9 72    IN_V     JMP      GETCH             ; Input routine address. 
+0028   1009 4C C6 72    OUT_V    JMP      OUTCH             ; Output routine address.
+0029   100C 4C D3 18    BV       JMP      TIMBT             ; Begin break routine
+0030   100F             
+0031   100F             ;
+0032   100F             ; Some codes
+0033   100F             ;
+0034   100F 5F          BSC      .byte $5f                   ; Backspace code REPLACE with 08 for a modern videoterminal emulator
+0035   1010 18          LSC      .byte $18                   ; Line cancel code 
+0036   1011 84          PCC      .byte $84                   ; Pad character control REPLACE with $00 to suppress the PAD character
+0037   1012 80          TMC      .byte $80                   ; Tape mode control
+0038   1013 04          SSS      .byte $04                   ; Spare Stack size. (was $04 but documentation suggests $20)
+0039   1014             
+0040   1014             ;
+0041   1014             ; Code fragment for 'PEEK' and 'POKE'
+0042   1014             ;
+0043   1014 86 C3       PEEK     STX $C3                   ; 'PEEK' - store X in $C3
+0044   1016 90 05                BCC LBL008                ; On carry clear goto LBL008
+0045   1018 86 C3                STX $C3                   ; 'POKE' - store X in $C3
+0046   101A 91 C2                STA ($C2),Y               ; Store A in location pointed to by $C3 (hi) and Y (lo)
+0047   101C 60                   RTS                       ; Return
+0048   101D B1 C2       LBL008   LDA ($C2),Y               ; Load A with value pointed to by $C3 (hi) and Y (lo)
+0049   101F A0 00                LDY #$00                  ; Reset Y
+0050   1021 60                   RTS                       ; Return
+0051   1022             
+0052   1022             ;
+0053   1022             ; The following table contains the addresses for the ML handlers for the IL opcodes.
+0054   1022             ;
+0055   1022 62 11       SRVT     .word  IL_BBR               ; ($40-$5F) Backward Branch Relative
+0056   1024 64 11                .word  IL_FBR               ; ($60-$7F) Forward Branch Relative
+0057   1026 D8 11                .word  IL__BC               ; ($80-$9F) String Match Branch
+0058   1028 05 12                .word  IL__BV               ; ($A0-$BF) Branch if not Variable
+0059   102A 33 12                .word  IL__BN               ; ($C0-$DF) Branch if not a Number
+0060   102C FD 11                .word  IL__BE               ; ($E0-$FF) Branch if not End of line
+0061   102E 9F 13                .word  IL__NO               ; ($08) No Opertion
+0062   1030 42 17                .word  IL__LB               ; ($09) Push Literal Byte onto Stack
+0063   1032 3F 17                .word  IL__LN               ; ($0A) Push Literal Number
+0064   1034 7A 13                .word  IL__DS               ; ($0B) Duplicate Top two bytes on Stack
+0065   1036 FC 14                .word  IL__SP               ; ($0C) Stack Pop
+0066   1038 95 13                .word  LBL097                ; ($0D) (Reserved)
+0067   103A 9F 13                .word  IL__NO               ; ($0E) (Reserved)
+0068   103C 9F 13                .word  IL__NO               ; ($0F) (Reserved)
+0069   103E BD 16                .word  IL__SB               ; ($10) Save Basic Pointer
+0070   1040 C1 16                .word  IL__RB               ; ($11) Restore Basic Pointer
+0071   1042 8A 16                .word  IL__FV               ; ($12) Fetch Variable
+0072   1044 9B 16                .word  IL__SV               ; ($13) Store Variable
+0073   1046 E9 16                .word  IL__GS               ; ($14) Save GOSUB line
+0074   1048 61 13                .word  IL__RS               ; ($15) Restore saved line
+0075   104A 51 13                .word  IL__GO               ; ($16) GOTO
+0076   104C 41 16                .word  IL__NE               ; ($17) Negate
+0077   104E 52 16                .word  IL__AD               ; ($18) Add
+0078   1050 4F 16                .word  IL__SU               ; ($19) Subtract
+0079   1052 62 16                .word  IL__MP               ; ($1A) Multiply
+0080   1054 E7 15                .word  IL__DV               ; ($1B) Divide
+0081   1056 CD 12                .word  IL__CP               ; ($1C) Compare
+0082   1058 06 13                .word  IL__NX               ; ($1D) Next BASIC statement
+0083   105A 9F 13                .word  IL__NO               ; ($1E) (Reserved)
+0084   105C 15 14                .word  IL__LS               ; ($1F) List the program
+0085   105E A7 13                .word  IL__PN               ; ($20) Print Number
+0086   1060 B7 12                .word  IL__PQ               ; ($21) Print BASIC string
+0087   1062 BF 12                .word  IL__PT               ; ($22) Print Tab
+0088   1064 83 14                .word  IL__NL               ; ($23) New Line
+0089   1066 A1 12                .word  IL__PC               ; ($24) Print Literal String
+0090   1068 9F 13                .word  IL__NO               ; ($25) (Reserved)
+0091   106A 9F 13                .word  IL__NO               ; ($26) (Reserved)
+0092   106C A8 14                .word  IL__GL               ; ($27) Get input Line
+0093   106E 4F 17                .word  ILRES1               ; ($28) (Seems to be reserved - No IL opcode calls this)
+0094   1070 4D 17                .word  ILRES2               ; ($29) (Seems to be reserved - No IL opcode calls this)
+0095   1072 07 15                .word  IL__IL               ; ($2A) Insert BASIC Line
+0096   1074 AA 10                .word  IL__MT               ; ($2B) Mark the BASIC program space Empty
+0097   1076 37 13                .word  IL__XQ               ; ($2C) Execute
+0098   1078 BD 10                .word  WARM_S               ; ($2D) Stop (Warm Start)
+0099   107A 1B 17                .word  IL__US               ; ($2E) Machine Language Subroutine Call
+0100   107C B1 16                .word  IL__RT               ; ($2F) IL subroutine return
+0101   107E             
+0102   107E 20 41 54 20 ERRSTR   .byte " AT "                ; " AT " string used in error reporting.  Tom was right about this.
+0103   1082 80                   .byte $80                   ; String terminator
+0104   1083                      
+0105   1083 70 17       LBL002   .word  ILTBL                ; Address of IL program table
+0106   1085             
+0107   1085             ;
+0108   1085             ; Begin Cold Start
+0109   1085             ;
+0110   1085             ; Load start of free RAM into locations $20 and $21
+0111   1085             ; and initialize the address for end of free ram ($22 & $23)
+0112   1085             ;
+0113   1085 A9 00       COLD_S   lda #FREERAM&$FF          ; low byte for start of RAM
+0114   1087 85 20       		 sta $20
+0115   1089 85 22                sta $22                    ; Store $00 in $22
+0116   108B A9 02                lda #FREERAM/256           ; high byte fo start of RAM
+0117   108D 85 21                sta $21                    ; Store $02 in $21
+0118   108F 85 23                sta $23                    ; Store $02 in $23
+0119   1091             ;
+0120   1091             ;
+0121   1091             ; Begin test for free ram
+0122   1091             ;
+0123   1091             
+0124   1091 A0 01                ldy #$01                   ; Load register Y with $01
+0125   1093 B1 22       MEM_T    lda ($22),Y                ; Load accumulator With the contents of a byte of memory
+0126   1095 AA                   tax                        ; Save it to X
+0127   1096 49 FF                eor #$FF                   ; Next 4 instuctions test to see if this memory location
+0128   1098 91 22                sta ($22),Y                ; is ram by trying to write something new to it - new value
+0129   109A D1 22                cmp ($22),Y                ; gets created by XORing the old value with $FF - store the
+0130   109C 08                   php                        ; result of the test on the stack to look at later
+0131   109D 8A                   txa                        ; Retrieve the old memory value
+0132   109E 91 22                sta ($22),Y                ; Put it back where it came from
+0133   10A0 E6 22                inc $22                    ; Increment $22 (for next memory location)
+0134   10A2 D0 02                bne PULL                 ; Skip if we don't need to increment page
+0135   10A4 E6 23                inc $23                    ; Increment $23 (for next memory page)
+0136   10A6             PULL  
+0137   10A6 28                   plp                        ; Now look at the result of the memory test
+0138   10A7 F0 EA                beq MEM_T                  ; Go test the next memory location if the last one was ram
+0139   10A9             TOP
+0140   10A9 88                   dey                        ; If last memory location did not test as ram, decrement Y (should be $00 now)
+0141   10AA             
+0142   10AA D8          IL__MT   cld                        ; Make sure we're not in decimal mode
+0143   10AB A5 20                lda $20                    ; Load up the low-order by of the start of free ram
+0144   10AD 6D 13 10             adc SSS                    ; Add to the spare stack size
+0145   10B0 85 24                sta $24                    ; Store the result in $0024
+0146   10B2 98                   tya                        ; Retrieve Y
+0147   10B3 65 21                adc $21                    ; And add it to the high order byte of the start of free ram (this does not look right)
+0148   10B5 85 25                sta $25                    ; Store the result in $0025
+0149   10B7 98                   tya                        ; Retrieve Y again
+0150   10B8 91 20                sta ($20),Y                ; Store A in the first byte of program memory
+0151   10BA C8                   iny                        ; Increment Y
+0152   10BB 91 20                sta ($20),Y                ; Store A in the second byte of program memory
+0153   10BD             ;
+0154   10BD             ;Begin Warm Start
+0155   10BD             ;
+0156   10BD A5 22       WARM_S   lda $22
+0157   10BF 85 C6                sta $C6
+0158   10C1 85 26                sta $26
+0159   10C3 A5 23                lda $23
+0160   10C5 85 C7                sta $C7
+0161   10C7 85 27                sta $27
+0162   10C9 20 87 14             jsr P_NWLN                 ; Go print CR, LF and pad characters
+0163   10CC AD 83 10    LBL014   lda LBL002                 ; Load up the start of the IL Table 
+0164   10CF 85 2A                sta $2A                    ;
+0165   10D1 AD 84 10             lda LBL002+$01             ;
+0166   10D4 85 2B                sta $2B
+0167   10D6 A9 80                lda #$80
+0168   10D8 85 C1                sta $C1
+0169   10DA A9 30                lda #$30
+0170   10DC 85 C0                sta $C0
+0171   10DE A2 00                ldx #$00
+0172   10E0 86 BE                stx $BE
+0173   10E2 86 C2                stx $C2
+0174   10E4 CA                   dex
+0175   10E5 9A                   txs
+0176   10E6             
+0177   10E6             ;
+0178   10E6             ; IL execution loop
+0179   10E6             ;
+0180   10E6 D8          LBL006   cld                        ; Make sure we're in binary mode 
+0181   10E7 20 F9 12             jsr LBL004                 ; Go read a byte from the IL program table
+0182   10EA 20 F2 10             jsr LBL005                 ; Go decide what to do with it
+0183   10ED 4C E6 10             jmp LBL006                 ; Repeat
+0184   10F0             ;
+0185   10F0             ;
+0186   10F0             ;
+0187   10F0 00                   .byte $00                   ; No idea about this
+0188   10F1 00                   .byte $00                   ; No idea about this
+0189   10F2             ;
+0190   10F2             ;
+0191   10F2             ; Routine to service the TBIL Instructions
+0192   10F2             ;
+0193   10F2 C9 30       LBL005   cmp #$30                   ;
+0194   10F4 B0 7B                bcs LBL011                 ; If it's $30 or higher, it's a Branch or Jump - go handle it
+0195   10F6 C9 08                cmp #$08                   ; 
+0196   10F8 90 0C                bcc LBL007                 ; If it's less than $08 it's a stack exchange - go handle it
+0197   10FA 0A                   asl a                       ; Multiply the OP code by 2 
+0198   10FB AA                   tax                        ; Transfer it to X
+0199   10FC BD 1F 10    LBL022   lda SRVT-$03,X             ; Get the hi byte of the OP Code handling routine
+0200   10FF 48                   pha                        ; and save it on the stack
+0201   1100 BD 1E 10             lda SRVT-$04,X             ; Get the lo byte
+0202   1103 48                   pha                        ; and save it on the stack
+0203   1104 08                   php                        ; save the processor status too
+0204   1105 40                   rti                        ; now go execute the OP Code handling routine
+0205   1106             ;
+0206   1106             ;
+0207   1106             ; Routine to handle the stack exchange 
+0208   1106             ;
+0209   1106 65 C1       LBL007   adc $C1
+0210   1108 AA                   tax
+0211   1109 B1 C1                lda ($C1),Y
+0212   110B 48                   pha
+0213   110C B5 00                lda $00,X
+0214   110E 91 C1                sta ($C1),Y
+0215   1110 68                   pla
+0216   1111 95 00                sta $00,X
+0217   1113 60                   rts
+0218   1114             ;
+0219   1114             ;
+0220   1114             ;
+0221   1114 20 87 14    LBL015   jsr P_NWLN                 ; Go print CR, LF and pad characters
+0222   1117 A9 21                lda #$21                   ; '!' character
+0223   1119 20 09 10             jsr OUT_V                  ; Go print it
+0224   111C A5 2A                lda $2A                    ; Load the current TBIL pointer (lo) 
+0225   111E 38                   sec                        ; Set the carry flag
+0226   111F ED 83 10             sbc LBL002                 ; Subtract the TBIL table origin (lo)
+0227   1122 AA                   tax                        ; Move the difference to X
+0228   1123 A5 2B                lda $2B                    ; Load the current TBIL pointer (hi)
+0229   1125 ED 84 10             sbc LBL002+$01             ; Subtract the TBIL table origin (hi)
+0230   1128 20 A0 13             jsr LBL010
+0231   112B A5 BE                lda $BE
+0232   112D F0 12                beq LBL012
+0233   112F A9 7E                lda #ERRSTR &$FF           ; Get lo byte of error string address
+0234   1131 85 2A                sta $2A                    ; Put in $2A
+0235   1133 A9 10                lda #ERRSTR/256            ; Get hi byte of error string address
+0236   1135 85 2B                sta $2B                    ; Put in $2B
+0237   1137 20 A1 12             jsr IL__PC                 ; Go report an error has been detected
+0238   113A A6 28                ldx $28
+0239   113C A5 29                lda $29
+0240   113E 20 A0 13             jsr LBL010
+0241   1141 A9 07       LBL012   lda #$07                   ; ASCII Bell
+0242   1143 20 09 10             jsr OUT_V                  ; Go ring Bell
+0243   1146 20 87 14             jsr P_NWLN                 ; Go print CR, LF and pad characters
+0244   1149 A5 26       LBL060   lda $26
+0245   114B 85 C6                sta $C6
+0246   114D A5 27                lda $27
+0247   114F 85 C7                sta $C7
+0248   1151 4C CC 10             jmp LBL014
+0249   1154             ;
+0250   1154             ;
+0251   1154             ;
+0252   1154 A2 7C       LBL115   ldx #$7C
+0253   1156 E4 C1       LBL048   cpx $C1
+0254   1158 90 BA       LBL019   bcc LBL015
+0255   115A A6 C1                ldx $C1
+0256   115C E6 C1                inc $C1
+0257   115E E6 C1                inc $C1
+0258   1160 18                   clc
+0259   1161 60                   rts
+0260   1162             ;
+0261   1162             ;
+0262   1162             ;
+0263   1162 C6 BD       IL_BBR   dec $BD                    ; Entry point for TBIL Backward Branch Relative
+0264   1164 A5 BD       IL_FBR   lda $BD                    ; Entry point for TBIL Forward Branch Relative
+0265   1166 F0 AC                beq LBL015
+0266   1168 A5 BC       LBL017   lda $BC
+0267   116A 85 2A                sta $2A
+0268   116C A5 BD                lda $BD
+0269   116E 85 2B                sta $2B
+0270   1170 60                   rts
+0271   1171             ;
+0272   1171             ; Jump handling routine
+0273   1171             ;
+0274   1171 C9 40       LBL011   cmp #$40
+0275   1173 B0 43                bcs LBL016                 ; If it's not a Jump, go to branch handler
+0276   1175 48                   pha
+0277   1176 20 F9 12             jsr LBL004                 ; Go read a byte from the TBIL table
+0278   1179 6D 83 10             adc LBL002
+0279   117C 85 BC                sta $BC
+0280   117E 68                   pla
+0281   117F 48                   pha
+0282   1180 29 07                and #$07
+0283   1182 6D 84 10             adc LBL002+$01
+0284   1185 85 BD                sta $BD
+0285   1187 68                   pla
+0286   1188 29 08                and #$08
+0287   118A D0 DC                bne LBL017
+0288   118C A5 BC                lda $BC
+0289   118E A6 2A                ldx $2A
+0290   1190 85 2A                sta $2A
+0291   1192 86 BC                stx $BC
+0292   1194 A5 BD                lda $BD
+0293   1196 A6 2B                ldx $2B
+0294   1198 85 2B                sta $2B
+0295   119A 86 BD                stx $BD
+0296   119C A5 C6       LBL126   lda $C6
+0297   119E E9 01                sbc #$01
+0298   11A0 85 C6                sta $C6
+0299   11A2 B0 02                bcs LBL018
+0300   11A4 C6 C7                dec $C7
+0301   11A6 C5 24       LBL018   cmp $24
+0302   11A8 A5 C7                lda $C7
+0303   11AA E5 25                sbc $25
+0304   11AC 90 AA                bcc LBL019
+0305   11AE A5 BC                lda $BC
+0306   11B0 91 C6                sta ($C6),Y
+0307   11B2 C8                   iny
+0308   11B3 A5 BD                lda $BD
+0309   11B5 91 C6                sta ($C6),Y
+0310   11B7 60                   rts
+0311   11B8             ;
+0312   11B8             ;
+0313   11B8             ; Branch Handler
+0314   11B8             ;
+0315   11B8 48          LBL016   pha
+0316   11B9 4A                   lsr a
+0317   11BA 4A                   lsr a
+0318   11BB 4A                   lsr a
+0319   11BC 4A                   lsr a
+0320   11BD 29 0E                and #$0E
+0321   11BF AA                   tax
+0322   11C0 68                   pla
+0323   11C1 C9 60                cmp #$60
+0324   11C3 29 1F                and #$1F
+0325   11C5 B0 02                bcs LBL020
+0326   11C7 09 E0                ora #$E0
+0327   11C9 18          LBL020   clc
+0328   11CA F0 07                beq LBL021
+0329   11CC 65 2A                adc $2A
+0330   11CE 85 BC                sta $BC
+0331   11D0 98                   tya
+0332   11D1 65 2B                adc $2B
+0333   11D3 85 BD       LBL021   sta $BD
+0334   11D5 4C FC 10             jmp LBL022
+0335   11D8             ;
+0336   11D8             ;
+0337   11D8             ;
+0338   11D8 A5 2C       IL__BC   lda $2C                    ; Entry point for TBIL BC (String Match Branch)
+0339   11DA 85 B8                sta $B8
+0340   11DC A5 2D                lda $2D
+0341   11DE 85 B9                sta $B9
+0342   11E0 20 25 12    LBL025   jsr LBL023
+0343   11E3 20 14 12             jsr LBL024
+0344   11E6 51 2A                eor ($2A),Y
+0345   11E8 AA                   tax
+0346   11E9 20 F9 12             jsr LBL004                 ; Go read a byte from the TBIL table
+0347   11EC 8A                   txa
+0348   11ED F0 F1                beq LBL025
+0349   11EF 0A                   asl a
+0350   11F0 F0 12                beq LBL026
+0351   11F2 A5 B8                lda $B8
+0352   11F4 85 2C                sta $2C
+0353   11F6 A5 B9                lda $B9
+0354   11F8 85 2D                sta $2D
+0355   11FA 4C 64 11    LBL028   jmp IL_FBR
+0356   11FD 20 25 12    IL__BE   jsr LBL023                 ; Entry point for TBIL BE (Branch if not End of line)
+0357   1200 C9 0D                cmp #$0D
+0358   1202 D0 F6                bne LBL028
+0359   1204 60          LBL026   rts
+0360   1205             ;
+0361   1205             ;
+0362   1205             ;
+0363   1205 20 25 12    IL__BV   jsr LBL023                 ; Entry point for TBIL BV (Branch if not Variable)
+0364   1208 C9 5B                cmp #$5B
+0365   120A B0 EE                bcs LBL028
+0366   120C C9 41                cmp #$41
+0367   120E 90 EA                bcc LBL028
+0368   1210 0A                   asl a
+0369   1211 20 87 13             jsr LBL029
+0370   1214 A0 00       LBL024   ldy #$00
+0371   1216 B1 2C                lda ($2C),Y
+0372   1218 E6 2C                inc $2C
+0373   121A D0 02                bne LBL030
+0374   121C E6 2D                inc $2D
+0375   121E C9 0D       LBL030   cmp #$0D
+0376   1220 18                   clc
+0377   1221 60                   rts
+0378   1222             ;
+0379   1222             ;
+0380   1222             ;
+0381   1222 20 14 12    LBL031   jsr LBL024
+0382   1225 B1 2C       LBL023   lda ($2C),Y
+0383   1227 C9 20                cmp #$20
+0384   1229 F0 F7                beq LBL031
+0385   122B C9 3A                cmp #$3A
+0386   122D 18                   clc
+0387   122E 10 02                bpl LBL032
+0388   1230 C9 30                cmp #$30
+0389   1232 60          LBL032   rts
+0390   1233             ;
+0391   1233             ;
+0392   1233             ;
+0393   1233 20 25 12    IL__BN   jsr LBL023                 ; Entry point for TBIL BN (Branch if not a Number)
+0394   1236 90 C2                bcc LBL028
+0395   1238 84 BC                sty $BC
+0396   123A 84 BD                sty $BD
+0397   123C A5 BC       LBL033   lda $BC
+0398   123E A6 BD                ldx $BD
+0399   1240 06 BC                asl $BC
+0400   1242 26 BD                rol $BD
+0401   1244 06 BC                asl $BC
+0402   1246 26 BD                rol $BD
+0403   1248 18                   clc
+0404   1249 65 BC                adc $BC
+0405   124B 85 BC                sta $BC
+0406   124D 8A                   txa
+0407   124E 65 BD                adc $BD
+0408   1250 06 BC                asl $BC
+0409   1252 2A                   rol a
+0410   1253 85 BD                sta $BD
+0411   1255 20 14 12             jsr LBL024
+0412   1258 29 0F                and #$0F
+0413   125A 65 BC                adc $BC
+0414   125C 85 BC                sta $BC
+0415   125E 98                   tya
+0416   125F 65 BD                adc $BD
+0417   1261 85 BD                sta $BD
+0418   1263 20 25 12             jsr LBL023
+0419   1266 B0 D4                bcs LBL033
+0420   1268 4C 80 13             jmp LBL034
+0421   126B 20 FC 14    LBL061   jsr IL__SP
+0422   126E A5 BC                lda $BC
+0423   1270 05 BD                ora $BD
+0424   1272 F0 48                beq LBL036
+0425   1274 A5 20       LBL065   lda $20
+0426   1276 85 2C                sta $2C
+0427   1278 A5 21                lda $21
+0428   127A 85 2D                sta $2D
+0429   127C 20 6D 13    LBL040   jsr LBL037
+0430   127F F0 12                beq LBL038
+0431   1281 A5 28                lda $28
+0432   1283 C5 BC                cmp $BC
+0433   1285 A5 29                lda $29
+0434   1287 E5 BD                sbc $BD
+0435   1289 B0 08                bcs LBL038
+0436   128B 20 14 12    LBL039   jsr LBL024
+0437   128E D0 FB                bne LBL039
+0438   1290 4C 7C 12             jmp LBL040
+0439   1293 A5 28       LBL038   lda $28
+0440   1295 45 BC                eor $BC
+0441   1297 D0 04                bne LBL041
+0442   1299 A5 29                lda $29
+0443   129B 45 BD                eor $BD
+0444   129D 60          LBL041   rts
+0445   129E             ;
+0446   129E             ;
+0447   129E             ;
+0448   129E 20 A6 12    LBL043   jsr LBL042
+0449   12A1 20 F9 12    IL__PC   jsr LBL004                 ; Entry point for TBIL PC (print literal) - Go read a byte from the TBIL table
+0450   12A4 10 F8                bpl LBL043
+0451   12A6 E6 BF       LBL042   inc $BF
+0452   12A8 30 03                bmi LBL044
+0453   12AA 4C 09 10             jmp OUT_V                  ; Go print it
+0454   12AD C6 BF       LBL044   dec $BF
+0455   12AF 60          LBL045   rts
+0456   12B0             ;
+0457   12B0             ;
+0458   12B0             ;
+0459   12B0 C9 22       LBL046   cmp #$22
+0460   12B2 F0 FB                beq LBL045
+0461   12B4 20 A6 12             jsr LBL042
+0462   12B7 20 14 12    IL__PQ   jsr LBL024                 ; Entry point for TBIL PQ
+0463   12BA D0 F4                bne LBL046
+0464   12BC 4C 14 11    LBL036   jmp LBL015
+0465   12BF A9 20       IL__PT   lda #$20                   ; Entry point for TBIL PT
+0466   12C1 20 A6 12             jsr LBL042
+0467   12C4 A5 BF                lda $BF
+0468   12C6 29 87                and #$87
+0469   12C8 30 E5                bmi LBL045
+0470   12CA D0 F3                bne IL__PT
+0471   12CC 60                   rts
+0472   12CD             ;
+0473   12CD             ;
+0474   12CD             ;
+0475   12CD A2 7B       IL__CP   ldx #$7B
+0476   12CF 20 56 11             jsr LBL048
+0477   12D2 E6 C1                inc $C1
+0478   12D4 E6 C1                inc $C1
+0479   12D6 E6 C1                inc $C1
+0480   12D8 38                   sec
+0481   12D9 B5 03                lda $03,X
+0482   12DB F5 00                sbc $00,X
+0483   12DD 95 00                sta $00,X
+0484   12DF B5 04                lda $04,X
+0485   12E1 F5 01                sbc $01,X
+0486   12E3 50 04                bvc LBL052
+0487   12E5 49 80                eor #$80
+0488   12E7 09 01                ora #$01
+0489   12E9 30 0A       LBL052   bmi LBL053
+0490   12EB D0 04                bne LBL054
+0491   12ED 15 00                ora $00,X
+0492   12EF F0 02                beq LBL049
+0493   12F1 56 02       LBL054   lsr $02,X
+0494   12F3 56 02       LBL049   lsr $02,X
+0495   12F5 56 02       LBL053   lsr $02,X
+0496   12F7 90 0C                bcc LBL050
+0497   12F9 A0 00       LBL004   ldy #$00                   ; Read a byte from the TBIL Table
+0498   12FB B1 2A                lda ($2A),Y               ;
+0499   12FD E6 2A                inc $2A                    ; Increment TBIL Table pointer as required
+0500   12FF D0 02                bne LBL051                 ;
+0501   1301 E6 2B                inc $2B                    ;
+0502   1303 09 00       LBL051   ora #$00                   ; Check for $00 and set the 'Z' flag acordingly
+0503   1305 60          LBL050   rts                        ; Return
+0504   1306             ;
+0505   1306             ;
+0506   1306             ;
+0507   1306 A5 BE       IL__NX   lda $BE                    ; Entry point for TBIL NX
+0508   1308 F0 28                beq LBL055
+0509   130A 20 14 12    LBL056   jsr LBL024
+0510   130D D0 FB                bne LBL056
+0511   130F 20 6D 13             jsr LBL037
+0512   1312 F0 1B                beq LBL057
+0513   1314 20 4C 13    LBL062   jsr LBL058
+0514   1317 20 0C 10             jsr BV                     ; Test for break
+0515   131A B0 09                bcs LBL059
+0516   131C A5 C4                lda $C4
+0517   131E 85 2A                sta $2A
+0518   1320 A5 C5                lda $C5
+0519   1322 85 2B                sta $2B
+0520   1324 60                   rts
+0521   1325             ;
+0522   1325             ;
+0523   1325             ;
+0524   1325 AD 83 10    LBL059   lda LBL002
+0525   1328 85 2A                sta $2A
+0526   132A AD 84 10             lda LBL002+$01
+0527   132D 85 2B                sta $2B
+0528   132F 4C 14 11    LBL057   jmp LBL015
+0529   1332 85 BF       LBL055   sta $BF
+0530   1334 4C 49 11             jmp LBL060
+0531   1337 A5 20       IL__XQ   lda $20                    ; Entry point fro TBIL XQ
+0532   1339 85 2C                sta $2C
+0533   133B A5 21                lda $21
+0534   133D 85 2D                sta $2D
+0535   133F 20 6D 13             jsr LBL037
+0536   1342 F0 EB                beq LBL057
+0537   1344 A5 2A                lda $2A
+0538   1346 85 C4                sta $C4
+0539   1348 A5 2B                lda $2B
+0540   134A 85 C5                sta $C5
+0541   134C A9 01       LBL058   lda #$01
+0542   134E 85 BE                sta $BE
+0543   1350 60                   rts
+0544   1351             ;
+0545   1351             ;
+0546   1351             ;
+0547   1351 20 6B 12    IL__GO   jsr LBL061                 ; Entry point for TBIL GO
+0548   1354 F0 BE                beq LBL062
+0549   1356 A5 BC       LBL066   lda $BC
+0550   1358 85 28                sta $28
+0551   135A A5 BD                lda $BD
+0552   135C 85 29                sta $29
+0553   135E 4C 14 11             jmp LBL015
+0554   1361 20 FD 16    IL__RS   jsr LBL063                 ; Entry point for TBIL RS
+0555   1364 20 F4 16             jsr LBL0GG
+0556   1367 20 74 12             jsr LBL065
+0557   136A D0 EA                bne LBL066
+0558   136C 60                   rts
+0559   136D             ;
+0560   136D             ;
+0561   136D             ;
+0562   136D 20 14 12    LBL037   jsr LBL024
+0563   1370 85 28                sta $28
+0564   1372 20 14 12             jsr LBL024
+0565   1375 85 29                sta $29
+0566   1377 05 28                ora $28
+0567   1379 60                   rts
+0568   137A             ;
+0569   137A             ;
+0570   137A             ;
+0571   137A 20 FC 14    IL__DS   jsr IL__SP                 ; Entry point for TBIL DS
+0572   137D 20 80 13             jsr LBL034
+0573   1380 A5 BD       LBL034   lda $BD
+0574   1382 20 87 13    LBL131   jsr LBL029
+0575   1385 A5 BC                lda $BC
+0576   1387 A6 C1       LBL029   ldx $C1
+0577   1389 CA                   dex
+0578   138A 95 00                sta $00,X
+0579   138C 86 C1                stx $C1
+0580   138E E4 C0                cpx $C0
+0581   1390 D0 0D                bne IL__NO
+0582   1392 4C 14 11    LBL068   jmp LBL015
+0583   1395 A6 C1       LBL097   ldx $C1
+0584   1397 E0 80                cpx #$80
+0585   1399 10 F7                bpl LBL068
+0586   139B B5 00                lda $00,X
+0587   139D E6 C1                inc $C1
+0588   139F 60          IL__NO   rts                        ; Entry point for the TBIL NO
+0589   13A0             ;
+0590   13A0             ;
+0591   13A0             ;
+0592   13A0 85 BD       LBL010   sta $BD
+0593   13A2 86 BC                stx $BC
+0594   13A4 4C B8 13             jmp LBL069
+0595   13A7 A6 C1       IL__PN   ldx $C1                    ; Entry point for the TBIL PN
+0596   13A9 B5 01                lda $01,X
+0597   13AB 10 08                bpl LBL070
+0598   13AD 20 41 16             jsr IL__NE
+0599   13B0 A9 2D                lda #$2D
+0600   13B2 20 A6 12             jsr LBL042
+0601   13B5 20 FC 14    LBL070   jsr IL__SP
+0602   13B8 A9 1F       LBL069   lda #$1F
+0603   13BA 85 B8                sta $B8
+0604   13BC 85 BA                sta $BA
+0605   13BE A9 2A                lda #$2A
+0606   13C0 85 B9                sta $B9
+0607   13C2 85 BB                sta $BB
+0608   13C4 A6 BC                ldx $BC
+0609   13C6 A4 BD                ldy $BD
+0610   13C8 38                   sec
+0611   13C9 E6 B8       LBL072   inc $B8
+0612   13CB 8A                   txa
+0613   13CC E9 10                sbc #$10
+0614   13CE AA                   tax
+0615   13CF 98                   tya
+0616   13D0 E9 27                sbc #$27
+0617   13D2 A8                   tay
+0618   13D3 B0 F4                bcs LBL072
+0619   13D5 C6 B9       LBL073   dec $B9
+0620   13D7 8A                   txa
+0621   13D8 69 E8                adc #$E8
+0622   13DA AA                   tax
+0623   13DB 98                   tya
+0624   13DC 69 03                adc #$03
+0625   13DE A8                   tay
+0626   13DF 90 F4                bcc LBL073
+0627   13E1 8A                   txa
+0628   13E2 38          LBLe02   sec
+0629   13E3 E6 BA       LBLe03   inc $BA
+0630   13E5 E9 64       		 sbc #$64
+0631   13E7 B0 FA                bcs LBLe03
+0632   13E9 88                   dey
+0633   13EA 10 F6                bpl LBLe02
+0634   13EC C6 BB       LBL075   dec $BB
+0635   13EE 69 0A                adc #$0A
+0636   13F0 90 FA                bcc LBL075
+0637   13F2 09 30                ora #$30
+0638   13F4 85 BC                sta $BC
+0639   13F6 A9 20                lda #$20
+0640   13F8 85 BD                sta $BD
+0641   13FA A2 FB                ldx #$FB
+0642   13FC 86 C3       LBL199   stx $C3
+0643   13FE B5 BD                lda $BD,X
+0644   1400 05 BD                ora $BD
+0645   1402 C9 20                cmp #$20
+0646   1404 F0 09                beq LBL076
+0647   1406 A0 30                ldy #$30
+0648   1408 84 BD                sty $BD
+0649   140A 05 BD                ora $BD
+0650   140C 20 A6 12             jsr LBL042
+0651   140F A6 C3       LBL076   ldx $C3
+0652   1411 E8                   inx
+0653   1412 D0 E8                bne LBL199
+0654   1414 60                   rts
+0655   1415             ;
+0656   1415             ;
+0657   1415             ;
+0658   1415 A5 2D       IL__LS   lda $2D                    ; Entry point for TBIL LS
+0659   1417 48                   pha
+0660   1418 A5 2C                lda $2C
+0661   141A 48                   pha
+0662   141B A5 20                lda $20
+0663   141D 85 2C                sta $2C
+0664   141F A5 21                lda $21
+0665   1421 85 2D                sta $2D
+0666   1423 A5 24                lda $24
+0667   1425 A6 25                ldx $25
+0668   1427 20 5B 14             jsr LBL077
+0669   142A F0 03                beq LBL078
+0670   142C 20 5B 14             jsr LBL077
+0671   142F A5 2C       LBL078   lda $2C
+0672   1431 38                   sec
+0673   1432 E5 B6                sbc $B6
+0674   1434 A5 2D                lda $2D
+0675   1436 E5 B7                sbc $B7
+0676   1438 B0 42                bcs LBL079
+0677   143A 20 6D 13             jsr LBL037
+0678   143D F0 3D                beq LBL079
+0679   143F A6 28                ldx $28
+0680   1441 A5 29                lda $29
+0681   1443 20 A0 13             jsr LBL010
+0682   1446 A9 20                lda #$20
+0683   1448 20 A6 12    LBL080   jsr LBL042
+0684   144B 20 0C 10             jsr BV                     ; Test for break
+0685   144E B0 2C                bcs LBL079
+0686   1450 20 14 12             jsr LBL024
+0687   1453 D0 F3                bne LBL080
+0688   1455 20 83 14             jsr IL__NL
+0689   1458 4C 2F 14             jmp LBL078
+0690   145B 85 B6       LBL077   sta $B6
+0691   145D E6 B6                inc $B6
+0692   145F D0 01                bne LBL082
+0693   1461 E8                   inx
+0694   1462 86 B7       LBL082   stx $B7
+0695   1464 A4 C1                ldy $C1
+0696   1466 C0 80                cpy #$80
+0697   1468 F0 18                beq LBL083
+0698   146A 20 6B 12             jsr LBL061
+0699   146D A5 2C       LBL099   lda $2C
+0700   146F A6 2D                ldx $2D
+0701   1471 38                   sec
+0702   1472 E9 02                sbc #$02
+0703   1474 B0 01                bcs LBL084
+0704   1476 CA                   dex
+0705   1477 85 2C       LBL084   sta $2C
+0706   1479 4C 48 17             jmp LBL085
+0707   147C 68          LBL079   pla
+0708   147D 85 2C                sta $2C
+0709   147F 68                   pla
+0710   1480 85 2D                sta $2D
+0711   1482 60          LBL083   rts
+0712   1483 A5 BF       IL__NL   lda $BF                    ; Entry point for TBIL NL
+0713   1485 30 FB                bmi LBL083
+0714   1487             ;
+0715   1487             ;
+0716   1487             ; Routine to print a new line.  It handles CR, LF
+0717   1487             ; and adds pad characters to the ouput
+0718   1487             ;
+0719   1487 A9 0D       P_NWLN   lda #$0D                   ; Load up a CR
+0720   1489 20 09 10             jsr OUT_V                  ; Go print it
+0721   148C AD 11 10             lda PCC                    ; Load the pad character code
+0722   148F 29 7F                and #$7F                   ; Test to see - 
+0723   1491 85 BF                sta $BF                    ; how many pad characters to print
+0724   1493 F0 07                beq LBL086                 ; Skip if 0
+0725   1495 20 64 17    LBL088   jsr LBL087                 ; Go print pad character
+0726   1498 C6 BF                dec $BF                    ; One less
+0727   149A D0 F9                bne LBL088                 ; Loop until 0
+0728   149C A9 0A       LBL086   lda #$0A                   ; Load up a LF
+0729   149E 4C 61 17             jmp LBL089                 ; Go print it
+0730   14A1             ;
+0731   14A1             ;
+0732   14A1             ;
+0733   14A1 AC 12 10    LBL092   ldy TMC
+0734   14A4 84 BF       LBL091   sty $BF
+0735   14A6 B0 0B                bcs LBL090
+0736   14A8 A9 30       IL__GL   lda #$30                   ; Entry pont for TBIL GL
+0737   14AA 85 2C                sta $2C
+0738   14AC 85 C0                sta $C0
+0739   14AE 84 2D                sty $2D
+0740   14B0 20 80 13             jsr LBL034
+0741   14B3 45 80       LBL090   eor $80
+0742   14B5 85 80                sta $80
+0743   14B7 20 06 10             jsr IN_V
+0744   14BA A0 00                ldy #$00
+0745   14BC A6 C0                ldx $C0
+0746   14BE 29 7F                and #$7F
+0747   14C0 F0 F1                beq LBL090
+0748   14C2 C9 7F                cmp #$7F
+0749   14C4 F0 ED                beq LBL090
+0750   14C6 C9 13                cmp #$13
+0751   14C8 F0 DA                beq LBL091
+0752   14CA C9 0A                cmp #$0A
+0753   14CC F0 D3                beq LBL092
+0754   14CE CD 10 10             cmp LSC
+0755   14D1 F0 09                beq LBL093
+0756   14D3 CD 0F 10             cmp BSC
+0757   14D6 D0 0A                bne LBL094
+0758   14D8 E0 30                cpx #$30
+0759   14DA D0 16                bne LBL095
+0760   14DC A6 2C       LBL093   ldx $2C
+0761   14DE 84 BF                sty $BF
+0762   14E0 A9 0D                lda #$0D
+0763   14E2 E4 C1       LBL094   cpx $C1
+0764   14E4 30 08                bmi LBL096
+0765   14E6 A9 07                lda #$07
+0766   14E8 20 A6 12             jsr LBL042
+0767   14EB 4C B3 14             jmp LBL090
+0768   14EE 95 00       LBL096   sta $00,X
+0769   14F0 E8                   inx
+0770   14F1 E8                   inx
+0771   14F2 CA          LBL095   dex
+0772   14F3 86 C0                stx $C0
+0773   14F5 C9 0D                cmp #$0D
+0774   14F7 D0 BA                bne LBL090
+0775   14F9 20 83 14             jsr IL__NL
+0776   14FC 20 95 13    IL__SP   jsr LBL097                 ; Entry point for TBIL SP
+0777   14FF 85 BC                sta $BC
+0778   1501 20 95 13             jsr LBL097
+0779   1504 85 BD                sta $BD
+0780   1506 60                   rts
+0781   1507             ;
+0782   1507             ;
+0783   1507             ;
+0784   1507 20 D6 16    IL__IL   jsr LBL098                 ; Entry point for TBIL IL
+0785   150A 20 6B 12             jsr LBL061
+0786   150D 08                   php
+0787   150E 20 6D 14             jsr LBL099
+0788   1511 85 B8                sta $B8
+0789   1513 86 B9                stx $B9
+0790   1515 A5 BC                lda $BC
+0791   1517 85 B6                sta $B6
+0792   1519 A5 BD                lda $BD
+0793   151B 85 B7                sta $B7
+0794   151D A2 00                ldx #$00
+0795   151F 28                   plp
+0796   1520 D0 0B                bne LBL100
+0797   1522 20 6D 13             jsr LBL037
+0798   1525 CA                   dex
+0799   1526 CA                   dex
+0800   1527 CA          LBL101   dex
+0801   1528 20 14 12             jsr LBL024
+0802   152B D0 FA                bne LBL101
+0803   152D 84 28       LBL100   sty $28
+0804   152F 84 29                sty $29
+0805   1531 20 D6 16             jsr LBL098
+0806   1534 A9 0D                lda #$0D
+0807   1536 D1 2C                cmp ($2C),Y
+0808   1538 F0 11                beq LBL102
+0809   153A E8                   inx
+0810   153B E8                   inx
+0811   153C E8                   inx
+0812   153D E8          LBL103   inx
+0813   153E C8                   iny
+0814   153F D1 2C                cmp ($2C),Y
+0815   1541 D0 FA                bne LBL103
+0816   1543 A5 B6                lda $B6
+0817   1545 85 28                sta $28
+0818   1547 A5 B7                lda $B7
+0819   1549 85 29                sta $29
+0820   154B A5 B8       LBL102   lda $B8
+0821   154D 85 BC                sta $BC
+0822   154F A5 B9                lda $B9
+0823   1551 85 BD                sta $BD
+0824   1553 18                   clc
+0825   1554 A0 00                ldy #$00
+0826   1556 8A                   txa
+0827   1557 F0 6E                beq LBL104
+0828   1559 10 29                bpl LBL105
+0829   155B 65 2E                adc $2E
+0830   155D 85 B8                sta $B8
+0831   155F A5 2F                lda $2F
+0832   1561 E9 00                sbc #$00
+0833   1563 85 B9                sta $B9
+0834   1565 B1 2E       LBL109   lda ($2E),Y
+0835   1567 91 B8                sta ($B8),Y
+0836   1569 A6 2E                ldx $2E
+0837   156B E4 24                cpx $24
+0838   156D D0 06                bne LBL106
+0839   156F A5 2F                lda $2F
+0840   1571 C5 25                cmp $25
+0841   1573 F0 4A                beq LBL107
+0842   1575 E8          LBL106   inx
+0843   1576 86 2E                stx $2E
+0844   1578 D0 02                bne LBL108
+0845   157A E6 2F                inc $2F
+0846   157C E6 B8       LBL108   inc $B8
+0847   157E D0 E5                bne LBL109
+0848   1580 E6 B9                inc $B9
+0849   1582 D0 E1                bne LBL109
+0850   1584 65 24       LBL105   adc $24
+0851   1586 85 B8                sta $B8
+0852   1588 85 2E                sta $2E
+0853   158A 98                   tya
+0854   158B 65 25                adc $25
+0855   158D 85 B9                sta $B9
+0856   158F 85 2F                sta $2F
+0857   1591 A5 2E                lda $2E
+0858   1593 E5 C6                sbc $C6
+0859   1595 A5 2F                lda $2F
+0860   1597 E5 C7                sbc $C7
+0861   1599 90 05                bcc LBL110
+0862   159B C6 2A                dec $2A
+0863   159D 4C 14 11             jmp LBL015
+0864   15A0 B1 24       LBL110   lda ($24),Y
+0865   15A2 91 2E                sta ($2E),Y
+0866   15A4 A6 24                ldx $24
+0867   15A6 D0 02                bne LBL111
+0868   15A8 C6 25                dec $25
+0869   15AA C6 24       LBL111   dec $24
+0870   15AC A6 2E                ldx $2E
+0871   15AE D0 02                bne LBL112
+0872   15B0 C6 2F                dec $2F
+0873   15B2 CA          LBL112   dex
+0874   15B3 86 2E                stx $2E
+0875   15B5 E4 BC                cpx $BC
+0876   15B7 D0 E7                bne LBL110
+0877   15B9 A6 2F                ldx $2F
+0878   15BB E4 BD                cpx $BD
+0879   15BD D0 E1                bne LBL110
+0880   15BF A5 B8       LBL107   lda $B8
+0881   15C1 85 24                sta $24
+0882   15C3 A5 B9                lda $B9
+0883   15C5 85 25                sta $25
+0884   15C7 A5 28       LBL104   lda $28
+0885   15C9 05 29                ora $29
+0886   15CB F0 17                beq LBL113
+0887   15CD A5 28                lda $28
+0888   15CF 91 BC                sta ($BC),Y
+0889   15D1 C8                   iny
+0890   15D2 A5 29                lda $29
+0891   15D4 91 BC                sta ($BC),Y
+0892   15D6 C8          LBL114   iny
+0893   15D7 84 B6                sty $B6
+0894   15D9 20 14 12             jsr LBL024
+0895   15DC 08                   php
+0896   15DD A4 B6                ldy $B6
+0897   15DF 91 BC                sta ($BC),Y
+0898   15E1 28                   plp
+0899   15E2 D0 F2                bne LBL114
+0900   15E4 4C CC 10    LBL113   jmp LBL014
+0901   15E7 20 54 11    IL__DV   jsr LBL115
+0902   15EA B5 03                lda $03,X
+0903   15EC 29 80                and #$80
+0904   15EE F0 02                beq LBL116
+0905   15F0 A9 FF                lda #$FF
+0906   15F2 85 BC       LBL116   sta $BC
+0907   15F4 85 BD                sta $BD
+0908   15F6 48                   pha
+0909   15F7 75 02                adc $02,X
+0910   15F9 95 02                sta $02,X
+0911   15FB 68                   pla
+0912   15FC 48                   pha
+0913   15FD 75 03                adc $03,X
+0914   15FF 95 03                sta $03,X
+0915   1601 68                   pla
+0916   1602 55 01                eor $01,X
+0917   1604 85 BB                sta $BB
+0918   1606 10 03                bpl LBL117
+0919   1608 20 43 16             jsr LBL118
+0920   160B A0 11       LBL117   ldy #$11
+0921   160D B5 00                lda $00,X
+0922   160F 15 01                ora $01,X
+0923   1611 D0 03                bne LBL119
+0924   1613 4C 14 11             jmp LBL015
+0925   1616 38          LBL119   sec
+0926   1617 A5 BC                lda $BC
+0927   1619 F5 00                sbc $00,X
+0928   161B 48                   pha
+0929   161C A5 BD                lda $BD
+0930   161E F5 01                sbc $01,X
+0931   1620 48                   pha
+0932   1621 45 BD                eor $BD
+0933   1623 30 0A                bmi LBL120
+0934   1625 68                   pla
+0935   1626 85 BD                sta $BD
+0936   1628 68                   pla
+0937   1629 85 BC                sta $BC
+0938   162B 38                   sec
+0939   162C 4C 32 16             jmp LBL121
+0940   162F 68          LBL120   pla
+0941   1630 68                   pla
+0942   1631 18                   clc
+0943   1632 36 02       LBL121   rol $02,X
+0944   1634 36 03                rol $03,X
+0945   1636 26 BC                rol $BC
+0946   1638 26 BD                rol $BD
+0947   163A 88                   dey
+0948   163B D0 D9                bne LBL119
+0949   163D A5 BB                lda $BB
+0950   163F 10 0D                bpl LBL122
+0951   1641 A6 C1       IL__NE   ldx $C1                    ; Entry point for TBIL NE
+0952   1643 38          LBL118   sec
+0953   1644 98                   tya
+0954   1645 F5 00                sbc $00,X
+0955   1647 95 00                sta $00,X
+0956   1649 98                   tya
+0957   164A F5 01                sbc $01,X
+0958   164C 95 01                sta $01,X
+0959   164E 60          LBL122   rts
+0960   164F             ;
+0961   164F             ;
+0962   164F             ;
+0963   164F 20 41 16    IL__SU   jsr IL__NE                 ; Entry point for TBIL SU
+0964   1652 20 54 11    IL__AD   jsr LBL115                 ; Entry point for TBIL AD
+0965   1655 B5 00                lda $00,X
+0966   1657 75 02                adc $02,X
+0967   1659 95 02                sta $02,X
+0968   165B B5 01                lda $01,X
+0969   165D 75 03                adc $03,X
+0970   165F 95 03                sta $03,X
+0971   1661 60                   rts
+0972   1662             ;
+0973   1662             ;
+0974   1662             ;
+0975   1662 20 54 11    IL__MP   jsr LBL115                 ; Entry point for TBIL MP
+0976   1665 A0 10                ldy #$10
+0977   1667 B5 02                lda $02,X
+0978   1669 85 BC                sta $BC
+0979   166B B5 03                lda $03,X
+0980   166D 85 BD                sta $BD
+0981   166F 16 02       LBL124   asl $02,X
+0982   1671 36 03                rol $03,X
+0983   1673 26 BC                rol $BC
+0984   1675 26 BD                rol $BD
+0985   1677 90 0D                bcc LBL123
+0986   1679 18                   clc
+0987   167A B5 02                lda $02,X
+0988   167C 75 00                adc $00,X
+0989   167E 95 02                sta $02,X
+0990   1680 B5 03                lda $03,X
+0991   1682 75 01                adc $01,X
+0992   1684 95 03                sta $03,X
+0993   1686 88          LBL123   dey
+0994   1687 D0 E6                bne LBL124
+0995   1689 60                   rts
+0996   168A             ;
+0997   168A             ;
+0998   168A             ;
+0999   168A 20 95 13    IL__FV   jsr LBL097                 ; Entry point for TBIL FV
+1000   168D AA                   tax
+1001   168E B5 00                lda $00,X
+1002   1690 B4 01                ldy $01,X
+1003   1692 C6 C1                dec $C1
+1004   1694 A6 C1                ldx $C1
+1005   1696 94 00                sty $00,X
+1006   1698 4C 87 13             jmp LBL029
+1007   169B A2 7D       IL__SV   ldx #$7D                   ; Entry point for TBIL SV
+1008   169D 20 56 11             jsr LBL048
+1009   16A0 B5 01                lda $01,X
+1010   16A2 48                   pha
+1011   16A3 B5 00                lda $00,X
+1012   16A5 48                   pha
+1013   16A6 20 95 13             jsr LBL097
+1014   16A9 AA                   tax
+1015   16AA 68                   pla
+1016   16AB 95 00                sta $00,X
+1017   16AD 68                   pla
+1018   16AE 95 01                sta $01,X
+1019   16B0 60                   rts
+1020   16B1 20 FD 16    IL__RT   jsr LBL063
+1021   16B4 A5 BC                lda $BC
+1022   16B6 85 2A                sta $2A
+1023   16B8 A5 BD                lda $BD
+1024   16BA 85 2B                sta $2B
+1025   16BC 60                   rts
+1026   16BD             ;
+1027   16BD             ;
+1028   16BD             ;
+1029   16BD A2 2C       IL__SB   ldx #$2C                   ; Entry point for TBIL SB 
+1030   16BF D0 02                bne LBL125
+1031   16C1 A2 2E       IL__RB   ldx #$2E                   ; Entry point for TBIL RB
+1032   16C3 B5 00       LBL125   lda $00,X
+1033   16C5 C9 80                cmp #$80
+1034   16C7 B0 0D                bcs LBL098
+1035   16C9 B5 01                lda $01,X
+1036   16CB D0 09                bne LBL098
+1037   16CD A5 2C                lda $2C
+1038   16CF 85 2E                sta $2E
+1039   16D1 A5 2D                lda $2D
+1040   16D3 85 2F                sta $2F
+1041   16D5 60                   rts
+1042   16D6             ;
+1043   16D6             ;
+1044   16D6             ;
+1045   16D6 A5 2C       LBL098   lda $2C
+1046   16D8 A4 2E                ldy $2E
+1047   16DA 84 2C                sty $2C
+1048   16DC 85 2E                sta $2E
+1049   16DE A5 2D                lda $2D
+1050   16E0 A4 2F                ldy $2F
+1051   16E2 84 2D                sty $2D
+1052   16E4 85 2F                sta $2F
+1053   16E6 A0 00                ldy #$00
+1054   16E8 60                   rts
+1055   16E9             ;
+1056   16E9             ;
+1057   16E9             ;
+1058   16E9 A5 28       IL__GS   lda $28                    ; Entry point for TBIL GS
+1059   16EB 85 BC                sta $BC
+1060   16ED A5 29                lda $29
+1061   16EF 85 BD                sta $BD
+1062   16F1 20 9C 11             jsr LBL126
+1063   16F4 A5 C6       LBL0GG   lda $C6
+1064   16F6 85 26                sta $26
+1065   16F8 A5 C7                lda $C7
+1066   16FA 85 27       LBL064   sta $27
+1067   16FC 60          LBL129   rts
+1068   16FD             ;
+1069   16FD             ;
+1070   16FD             ;
+1071   16FD B1 C6       LBL063   lda ($C6),Y
+1072   16FF 85 BC                sta $BC
+1073   1701 20 08 17             jsr LBL127
+1074   1704 B1 C6                lda ($C6),Y
+1075   1706 85 BD                sta $BD
+1076   1708 E6 C6       LBL127   inc $C6
+1077   170A D0 02                bne LBL128
+1078   170C E6 C7                inc $C7
+1079   170E A5 22       LBL128   lda $22
+1080   1710 C5 C6                cmp $C6
+1081   1712 A5 23                lda $23
+1082   1714 E5 C7                sbc $C7
+1083   1716 B0 E4                bcs LBL129
+1084   1718 4C 14 11             jmp LBL015
+1085   171B 20 24 17    IL__US   jsr LBL130
+1086   171E 85 BC                sta $BC
+1087   1720 98                   tya
+1088   1721 4C 82 13             jmp LBL131
+1089   1724 20 FC 14    LBL130   jsr IL__SP
+1090   1727 A5 BC                lda $BC
+1091   1729 85 B6                sta $B6
+1092   172B 20 FC 14             jsr IL__SP
+1093   172E A5 BD                lda $BD
+1094   1730 85 B7                sta $B7
+1095   1732 A4 BC                ldy $BC
+1096   1734 20 FC 14             jsr IL__SP
+1097   1737 A6 B7                ldx $B7
+1098   1739 A5 B6                lda $B6
+1099   173B 18                   clc
+1100   173C 6C BC 00             jmp ($00BC)
+1101   173F 20 42 17    IL__LN   jsr IL__LB                 ; Entry point for TBIL LN
+1102   1742 20 F9 12    IL__LB   jsr LBL004                 ; Entry point for TBIL LB - Go read a byte from the IL table
+1103   1745 4C 87 13             jmp LBL029
+1104   1748 86 2D       LBL085   stx $2D
+1105   174A E0 00                cpx #$00
+1106   174C 60                   rts
+1107   174D             ;
+1108   174D             ;
+1109   174D             ;
+1110   174D A0 02       ILRES2   ldy #$02                   ; These two entry points are for code that
+1111   174F 84 BC       ILRES1   sty $BC                    ;  does not seem to get called.  Need more research.
+1112   1751 A0 D0                ldy #$d0
+1113   1753 84 BD                sty $BD
+1114   1755 A0 00                ldy #$00
+1115   1757 B1 BC                lda ($BC),Y
+1116   1759 C9 08                cmp #$08
+1117   175B D0 03                bne LBL133
+1118   175D 4C 68 11             jmp LBL017
+1119   1760 60          LBL133   rts
+1120   1761             ;
+1121   1761             ;
+1122   1761             ; Subroutine to decide which pad characters to print
+1123   1761             ;
+1124   1761 20 09 10    LBL089   jsr OUT_V                  ; Entry point with a character to print first
+1125   1764 A9 FF       LBL087   lda #$FF                   ; Normal entry point - Set pad to $FF
+1126   1766 2C 11 10             bit PCC                    ; Check if the pad flag is on
+1127   1769 30 02                bmi LBL134                 ; Skip it if not
+1128   176B A9 00                lda #$00                   ; set pad to $00
+1129   176D 4C 09 10    LBL134   jmp OUT_V                  ; Go print it
+1130   1770             
+1131   1770             
+1132   1770             ;
+1133   1770             ; TBIL program table
+1134   1770             ;
+1135   1770 24 3A 91 27 ILTBL    .byte $24, $3A, $91, $27, $10, $E1, $59, $C5, $2A, $56, $10, $11, $2C, $8B, $4C
+1135   1774 10 E1 59 C5 
+1135   1778 2A 56 10 11 
+1135   177C 2C 8B 4C 
+1136   177F 45 D4 A0 80          .byte $45, $D4, $A0, $80, $BD, $30, $BC, $E0, $13, $1D, $94, $47, $CF, $88, $54
+1136   1783 BD 30 BC E0 
+1136   1787 13 1D 94 47 
+1136   178B CF 88 54 
+1137   178E CF 30 BC E0          .byte $CF, $30, $BC, $E0, $10, $11, $16, $80, $53, $55, $C2, $30, $BC, $E0, $14
+1137   1792 10 11 16 80 
+1137   1796 53 55 C2 30 
+1137   179A BC E0 14 
+1138   179D 16 90 50 D2          .byte $16, $90, $50, $D2, $83, $49, $4E, $D4, $E5, $71, $88, $BB, $E1, $1D, $8F
+1138   17A1 83 49 4E D4 
+1138   17A5 E5 71 88 BB 
+1138   17A9 E1 1D 8F 
+1139   17AC A2 21 58 6F          .byte $A2, $21, $58, $6F, $83, $AC, $22, $55, $83, $BA, $24, $93, $E0, $23, $1D
+1139   17B0 83 AC 22 55 
+1139   17B4 83 BA 24 93 
+1139   17B8 E0 23 1D 
+1140   17BB 30 BC 20 48          .byte $30, $BC, $20, $48, $91, $49, $C6, $30, $BC, $31, $34, $30, $BC, $84, $54
+1140   17BF 91 49 C6 30 
+1140   17C3 BC 31 34 30 
+1140   17C7 BC 84 54 
+1141   17CA 48 45 CE 1C          .byte $48, $45, $CE, $1C, $1D, $38, $0D, $9A, $49, $4E, $50, $55, $D4, $A0, $10
+1141   17CE 1D 38 0D 9A 
+1141   17D2 49 4E 50 55 
+1141   17D6 D4 A0 10 
+1142   17D9 E7 24 3F 20          .byte $E7, $24, $3F, $20, $91, $27, $E1, $59, $81, $AC, $30, $BC, $13, $11, $82
+1142   17DD 91 27 E1 59 
+1142   17E1 81 AC 30 BC 
+1142   17E5 13 11 82 
+1143   17E8 AC 4D E0 1D          .byte $AC, $4D, $E0, $1D, $89, $52, $45, $54, $55, $52, $CE, $E0, $15, $1D, $85
+1143   17EC 89 52 45 54 
+1143   17F0 55 52 CE E0 
+1143   17F4 15 1D 85 
+1144   17F7 45 4E C4 E0          .byte $45, $4E, $C4, $E0, $2D, $98, $4C, $49, $53, $D4, $EC, $24, $00, $00, $00
+1144   17FB 2D 98 4C 49 
+1144   17FF 53 D4 EC 24 
+1144   1803 00 00 00 
+1145   1806 00 0A 80 1F          .byte $00, $0A, $80, $1F, $24, $93, $23, $1D, $30, $BC, $E1, $50, $80, $AC, $59
+1145   180A 24 93 23 1D 
+1145   180E 30 BC E1 50 
+1145   1812 80 AC 59 
+1146   1815 85 52 55 CE          .byte $85, $52, $55, $CE, $38, $0A, $86, $43, $4C, $45, $41, $D2, $2B, $84, $52
+1146   1819 38 0A 86 43 
+1146   181D 4C 45 41 D2 
+1146   1821 2B 84 52 
+1147   1824 45 CD 1D 39          .byte $45, $CD, $1D, $39, $5D, $BD, $38, $14, $85, $AD, $30, $D3, $17, $64, $81
+1147   1828 5D BD 38 14 
+1147   182C 85 AD 30 D3 
+1147   1830 17 64 81 
+1148   1833 AB 30 D3 85          .byte $AB, $30, $D3, $85, $AB, $30, $D3, $18, $5A, $85, $AD, $30, $D3, $19, $54
+1148   1837 AB 30 D3 18 
+1148   183B 5A 85 AD 30 
+1148   183F D3 19 54 
+1149   1842 2F 30 E2 85          .byte $2F, $30, $E2, $85, $AA, $30, $E2, $1A, $5A, $85, $AF, $30, $E2, $1B, $54
+1149   1846 AA 30 E2 1A 
+1149   184A 5A 85 AF 30 
+1149   184E E2 1B 54 
+1150   1851 2F 98 52 4E          .byte $2F, $98, $52, $4E, $C4, $0A, $80, $80, $12, $0A, $09, $29, $1A, $0A, $1A
+1150   1855 C4 0A 80 80 
+1150   1859 12 0A 09 29 
+1150   185D 1A 0A 1A 
+1151   1860 85 18 13 09          .byte $85, $18, $13, $09, $80, $12, $01, $0B, $31, $30, $61, $72, $0B, $04, $02
+1151   1864 80 12 01 0B 
+1151   1868 31 30 61 72 
+1151   186C 0B 04 02 
+1152   186F 03 05 03 1B          .byte $03, $05, $03, $1B, $1A, $19, $0B, $09, $06, $0A, $00, $00, $1C, $17, $2F
+1152   1873 1A 19 0B 09 
+1152   1877 06 0A 00 00 
+1152   187B 1C 17 2F 
+1153   187E 8F 55 53 D2          .byte $8F, $55, $53, $D2, $80, $A8, $30, $BC, $31, $2A, $31, $2A, $80, $A9, $2E
+1153   1882 80 A8 30 BC 
+1153   1886 31 2A 31 2A 
+1153   188A 80 A9 2E 
+1154   188D 2F 39 57 2F          .byte $2F, $39, $57, $2F, $C1, $2F, $80, $A8, $30, $BC, $80, $A9, $2F, $83, $AC
+1154   1891 C1 2F 80 A8 
+1154   1895 30 BC 80 A9 
+1154   1899 2F 83 AC 
+1155   189C 38 BC 0B 2F          .byte $38, $BC, $0B, $2F, $80, $A8, $52, $2F, $84, $BD, $09, $02, $2F, $8E, $BC
+1155   18A0 80 A8 52 2F 
+1155   18A4 84 BD 09 02 
+1155   18A8 2F 8E BC 
+1156   18AB 84 BD 09 93          .byte $84, $BD, $09, $93, $2F, $84, $BE, $09, $05, $2F, $09, $91, $2F, $80, $BE
+1156   18AF 2F 84 BE 09 
+1156   18B3 05 2F 09 91 
+1156   18B7 2F 80 BE 
+1157   18BA 84 BD 09 06          .byte $84, $BD, $09, $06, $2F, $84, $BC, $09, $95, $2F, $09, $04, $2F
+1157   18BE 2F 84 BC 09 
+1157   18C2 95 2F 09 04 
+1157   18C6 2F 
+1158   18C7 29 A2 12 2F 		 .byte $29, $a2, $12, $2f, $39, $21, $28, $a0, $80, $bd, $38, $14
+1158   18CB 39 21 28 A0 
+1158   18CF 80 BD 38 14 
+1159   18D3              
+1160   18D3             ;
+1161   18D3             ;  BREAK TEST FOR TIM
+1162   18D3             ; 
+1163   18D3 A9 01       TIMBT    lda	#$01		; if TTY bit 1 then there is incoming character?
+1164   18D5 2C 02 6E    		 bit 	MPB 
+1165   18D8 18          		 clc
+1166   18D9 F0 06           	 beq	TIMBT1		
+1167   18DB 2C 02 6E    TIMBT2	 bit	MPB 		; wait till TTY bit PB0 is 0 
+1168   18DE D0 FB       		 bne 	TIMBT2
+1169   18E0 38          		 sec
+1170   18E1 60          TIMBT1	 rts		 
+1171   18E2             
+1172   18E2             ; End of Tiny Basic
+1173   18E2             .end
+
+
+Label        Value      Label        Value      Label        Value
+------------------      ------------------      ------------------
+BV            100C      BSC           100F      CV            1000      
+COLD_S        1085      ERRSTR        107E      FREERAM       0200      
+GETCH         72E9      IN_V          1006      IL__MT        10AA      
+IL_BBR        1162      IL_FBR        1164      IL__BC        11D8      
+IL__BE        11FD      IL__BV        1205      IL__BN        1233      
+IL__PC        12A1      IL__PQ        12B7      IL__PT        12BF      
+IL__CP        12CD      IL__NX        1306      IL__XQ        1337      
+IL__GO        1351      IL__RS        1361      IL__DS        137A      
+IL__NO        139F      IL__PN        13A7      IL__LS        1415      
+IL__NL        1483      IL__GL        14A8      IL__SP        14FC      
+IL__IL        1507      IL__DV        15E7      IL__NE        1641      
+IL__SU        164F      IL__AD        1652      IL__MP        1662      
+IL__FV        168A      IL__SV        169B      IL__RT        16B1      
+IL__SB        16BD      IL__RB        16C1      IL__GS        16E9      
+IL__US        171B      IL__LN        173F      IL__LB        1742      
+ILRES2        174D      ILRES1        174F      ILTBL         1770      
+LSC           1010      LBL008        101D      LBL002        1083      
+LBL014        10CC      LBL006        10E6      LBL005        10F2      
+LBL022        10FC      LBL007        1106      LBL015        1114      
+LBL012        1141      LBL060        1149      LBL115        1154      
+LBL048        1156      LBL019        1158      LBL017        1168      
+LBL011        1171      LBL126        119C      LBL018        11A6      
+LBL016        11B8      LBL020        11C9      LBL021        11D3      
+LBL025        11E0      LBL028        11FA      LBL026        1204      
+LBL024        1214      LBL030        121E      LBL031        1222      
+LBL023        1225      LBL032        1232      LBL033        123C      
+LBL061        126B      LBL065        1274      LBL040        127C      
+LBL039        128B      LBL038        1293      LBL041        129D      
+LBL043        129E      LBL042        12A6      LBL044        12AD      
+LBL045        12AF      LBL046        12B0      LBL036        12BC      
+LBL052        12E9      LBL054        12F1      LBL049        12F3      
+LBL053        12F5      LBL004        12F9      LBL051        1303      
+LBL050        1305      LBL056        130A      LBL062        1314      
+LBL059        1325      LBL057        132F      LBL055        1332      
+LBL058        134C      LBL066        1356      LBL037        136D      
+LBL034        1380      LBL131        1382      LBL029        1387      
+LBL068        1392      LBL097        1395      LBL010        13A0      
+LBL070        13B5      LBL069        13B8      LBL072        13C9      
+LBL073        13D5      LBLe02        13E2      LBLe03        13E3      
+LBL075        13EC      LBL199        13FC      LBL076        140F      
+LBL078        142F      LBL080        1448      LBL077        145B      
+LBL082        1462      LBL099        146D      LBL084        1477      
+LBL079        147C      LBL083        1482      LBL088        1495      
+LBL086        149C      LBL092        14A1      LBL091        14A4      
+LBL090        14B3      LBL093        14DC      LBL094        14E2      
+LBL096        14EE      LBL095        14F2      LBL101        1527      
+LBL100        152D      LBL103        153D      LBL102        154B      
+LBL109        1565      LBL106        1575      LBL108        157C      
+LBL105        1584      LBL110        15A0      LBL111        15AA      
+LBL112        15B2      LBL107        15BF      LBL104        15C7      
+LBL114        15D6      LBL113        15E4      LBL116        15F2      
+LBL117        160B      LBL119        1616      LBL120        162F      
+LBL121        1632      LBL118        1643      LBL122        164E      
+LBL124        166F      LBL123        1686      LBL125        16C3      
+LBL098        16D6      LBL0GG        16F4      LBL064        16FA      
+LBL129        16FC      LBL063        16FD      LBL127        1708      
+LBL128        170E      LBL130        1724      LBL085        1748      
+LBL133        1760      LBL089        1761      LBL087        1764      
+LBL134        176D      MPB           6E02      MEM_T         1093      
+OUTCH         72C6      OUT_V         1009      PCC           1011      
+PEEK          1014      PULL          10A6      P_NWLN        1487      
+START         1000      SSS           1013      SRVT          1022      
+TMC           1012      TOP           10A9      TIMBT         18D3      
+TIMBT2        18DB      TIMBT1        18E1      WV            1003      
+WARM_S        10BD      
+
+tasm: Number of errors = 0

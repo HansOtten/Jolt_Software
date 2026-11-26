@@ -1,0 +1,654 @@
+0001   0000             ;LUNAR LANDER for the 6502
+0002   0000             ;by Mark Garetz, Dr. Dobb's Journal, August 1976
+0003   0000             ;
+0004   0000             ;                  ZERO PAGE LOCATIONS
+0005   0000             ;
+0006   0000             ;00      BYTE THAT CONTAINS TIME
+0007   0000             ;01      BYTE THAT CONTAINS HEIGHT LO VALUE
+0008   0000             ;02      BYTE THAT CONTAINS HEIGHT HI VALUE
+0009   0000             ;03      NOT USED
+0010   0000             ;04      BYTE CONTAINS VELOCITY
+0011   0000             ;05      OUT OF FUEL PRINTED FLAG - TELLS PROGRAM O.O.F. HAS BEEN PRINTED
+0012   0000             ;06      FUEL REMAINING LO BYTE
+0013   0000             ;07      FUEL REMAINING HI BYTE
+0014   0000             ;08      OUT OF FUEL FLAG, IF=00, MEANS FUEL LEFT, =FF=OUT
+0015   0000             ;09      SIGN FLAG, =00 IF VELOCITY IS NEGATIVE, FF IF POSITIVE
+0016   0000             ;0A      CONTAINS AMOUNT OF BURN, SET TO 00 WHEN FUEL OUT
+0017   0000             ;0B      SCRATCH 1
+0018   0000             ;0C      SCRATCH 2
+0019   0000             
+0020   0000             START   .EQU    $7086
+0021   0000             CRLF    .EQU    $728A
+0022   0000             WROB    .EQU    $72B1
+0023   0000             WRT     .EQU    $72C6
+0024   0000             RDT     .EQU    $72E9
+0025   0000             SPACE   .EQU    $7377
+0026   0000             HEXIT   .EQU    $73EB
+0027   0000             
+0028   0300                     .ORG    $0300
+0029   0300             ;                  LUNAR LANDER
+0030   0300             
+0031   0300 20 8A 72            JSR     CRLF         ;CRLF SUBROUTINE IN TIM
+0032   0303 20 8A 72            JSR     CRLF         ;AGAIN
+0033   0306 20 71 06            JSR     PR_INSTRUCTIONS ;PRINT INSTRUCTIONS
+0034   0309 20 8A 72    RESTART JSR     CRLF         ;CRLF
+0035   030C A9 00               LDA     #$00         ;LDA W/00
+0036   030E 85 00               STA     $00          ;INITIALIZE TIME BYTE
+0037   0310 85 01               STA     $01          ;INITIALIZE HEIGHT LO BYTE
+0038   0312 85 05               STA     $05          ;INITIALIZE O.O.F. PRINTED FLAG
+0039   0314 85 08               STA     $08          ;INITIALIZE OUT OF FUEL FLAG
+0040   0316 85 09               STA     $09          ;INITIALIZE SIGN FLAG
+0041   0318 A9 05               LDA     #$05         ;LDA W/05
+0042   031A 85 02               STA     $02          ;INITIALIZE HEIGHT HI BYTE
+0043   031C A9 50               LDA     #$50         ;LDA W/50
+0044   031E 85 04               STA     $04          ;INITIALIZE VELOCITY
+0045   0320 A9 20               LDA     #$20         ;LDA W/20
+0046   0322 85 06               STA     $06          ;INITIALIZE FUEL LO BYTE
+0047   0324 A9 01               LDA     #$01         ;LDA W/01
+0048   0326 85 07               STA     $07          ;INITIALIZE FUEL HI BYTE
+0049   0328 20 8A 72            JSR     CRLF         ;CRLF
+0050   032B 20 72 07            JSR     PR_HEADINGS  ;PRINT HEADINGS
+0051   032E             PRINT_NEXT
+0052   032E 20 8A 72            JSR     CRLF         ;CRLF
+0053   0331 20 12 06            JSR     PRINT_DATA   ;PRINT DATA LINE
+0054   0334 24 08               BIT     $08          ;CHECK OUT OF FUEL FLAG
+0055   0336 10 10               BPL     INPUT_BURN   ;IF NOT OUT OF FUEL THEN INPUT BURN
+0056   0338 24 05               BIT     $05          ;CHECK IF O.O.F. HAS BEEN PRINTED
+0057   033A 30 0F               BMI     FUEL_SUB     ;YES BRANCH TO FUEL SUB
+0058   033C 20 8A 72            JSR     CRLF         ;CRLF
+0059   033F 20 31 08            JSR     PR_OUT_OF_FUEL ;PRINT OUT OF FUEL
+0060   0342 A9 00               LDA     #$00         ;LDA W/00
+0061   0344 85 0A               STA     $0A          ;SET BURN BYTE TO 00
+0062   0346 F0 03               BEQ     FUEL_SUB     ;BRANCH TO FUEL SUB, SKIP INPUT BURN
+0063   0348             INPUT_BURN
+0064   0348 20 00 05            JSR     INPUT        ;INPUT AMOUNT TO BURN
+0065   034B             FUEL_SUB
+0066   034B 20 2E 05            JSR     FUEL_SUBTRACT ;FIGURE FUEL REMAINING
+0067   034E 20 58 05            JSR     VELOCITY     ;FIGURE NEW VELOCITY
+0068   0351 A5 04               LDA     $04          ;GET NEW VELOCITY
+0069   0353 D0 04               BNE     HEIGHT       ;VELOCITY=00? NO, BRANCH TO HEIGHT
+0070   0355 A9 00               LDA     #$00         ;YES,
+0071   0357 85 09               STA     $09          ;CLEAR SIGN FLAG
+0072   0359 20 B7 05    HEIGHT  JSR     HEIGHT_SUB   ;FIGURE NEW HEIGHT
+0073   035C 20 F7 05            JSR     INC_TIME     ;INCREMENT TIME BYTE
+0074   035F A5 02               LDA     $02          ;GET HEIGHT HI BYTE
+0075   0361 F0 03               BEQ     CHECKLO      ;IF=00 GO TO CHECKLO
+0076   0363 4C 2E 03            JMP     PRINT_NEXT   ;IF NOT THEN GO TO PRINT NEXT
+0077   0366 A5 01       CHECKLO LDA     $01          ;GET HEIGHT LO BYTE
+0078   0368 F0 03               BEQ     DOWN         ;IF=00 GO TO DOWN
+0079   036A 4C 2E 03            JMP     PRINT_NEXT   ;IF NOT THEN GO TO PRINT NEXT
+0080   036D 20 8A 72    DOWN    JSR     CRLF         ;CRLF
+0081   0370 20 53 08            JSR     PR_ON_THE_MOON ;PRINT ON THE MOON
+0082   0373 20 8A 72            JSR     CRLF         ;CRLF
+0083   0376 20 12 06            JSR     PRINT_DATA   ;PRINT FINAL DATA
+0084   0379 20 8A 72            JSR     CRLF         ;CRLF
+0085   037C 20 8A 72            JSR     CRLF         ;CRLF
+0086   037F A5 04               LDA     $04          ;GET VELOCITY BYTE
+0087   0381 F0 14               BEQ     PERFECT      ;IF=00 BRANCH TO PERFECT
+0088   0383 C9 03               CMP     #$03         ;IF NOT, COMPARE TO 3
+0089   0385 90 10               BCC     PERFECT      ;IF VLO < 3, BRANCH TO PERFECT
+0090   0387 C9 07               CMP     #$07         ;IF VLO >=3, COMPARE TO 7
+0091   0389 90 06               BCC     STRANDED     ;IF VLO < 7, BRANCH TO STRANDED
+0092   038B 20 06 09            JSR     PR_CREAMED   ;IF VLO >=7, PRINT "CREAMED"
+0093   038E 4C 9A 03            JMP     TRY_AGAIN    ;JMP TO TRY AGAIN
+0094   0391             STRANDED
+0095   0391 20 A9 08            JSR     PR_STRANDED  ;PRINT "STRANDED"
+0096   0394 4C 9A 03            JMP     TRY_AGAIN    ;JUMP TO TRY AGAIN
+0097   0397 20 71 08    PERFECT JSR     PR_PERFECT   ;PRINT "PERFECT"
+0098   039A             TRY_AGAIN
+0099   039A 20 8A 72            JSR     CRLF         ;CRLF
+0100   039D 20 8A 72            JSR     CRLF         ;CRLF
+0101   03A0 20 43 09            JSR     PR_TRY_AGAIN ;PRINT TRY AGAIN
+0102   03A3 20 E9 72            JSR     RDT          ;INPUT CHARACTER
+0103   03A6 C9 59               CMP     #$59         ;CHECK FOR "Y"
+0104   03A8 F0 0C               BEQ     JMPBACK      ;IF "Y" GO TO JMPBACK
+0105   03AA 20 8A 72            JSR     CRLF         ;CRLF
+0106   03AD 20 8A 72            JSR     CRLF         ;CRLF
+0107   03B0 20 9A 09            JSR     PR_CONTROL_OUT ;IF NOT THEN PRINT CONTROL OUT
+0108   03B3 4C 86 70            JMP     START        ;RETURN CONTROL TO TIM
+0109   03B6 4C 09 03    JMPBACK JMP     RESTART      ;JUMP TO RESTART
+0110   03B9             
+0111   0500                     .ORG    $0500
+0112   0500             
+0113   0500             ;                  LUNAR LANDER - SUBROUTINES
+0114   0500             
+0115   0500             ;                  INPUT BURN
+0116   0500             
+0117   0500 20 E9 72    INPUT   JSR     RDT          ;INPUT CHARACTER
+0118   0503 20 EB 73            JSR     HEXIT        ;CONVERT TO HEX
+0119   0506 85 0B               STA     $0B          ;STORE AT "0B"
+0120   0508 20 E9 72            JSR     RDT          ;GET NEXT CHAR.
+0121   050B C9 0D               CMP     #$0D         ;CARRIAGE RETURN?
+0122   050D F0 1A               BEQ     OUT          ;IF CR BRANCH OUT
+0123   050F 20 EB 73            JSR     HEXIT        ;CONVERT 2ND DIGIT TO HEX
+0124   0512 85 0C               STA     $0C          ;STORE AT "0C"
+0125   0514 A5 0B               LDA     $0B          ;LOAD 1ST DIGIT INTO A
+0126   0516 0A                  ASL     A            ;SHIFT DIGIT TO
+0127   0517 0A                  ASL     A            ;LEFT HALF OF
+0128   0518 0A                  ASL     A            ;BYTE LEAVING RIGHT
+0129   0519 0A                  ASL     A            ;HALF=00
+0130   051A 05 0C               ORA     $0C          ;PUT RIGHT BYTE IN W/LEFT
+0131   051C C9 31               CMP     #$31         ;CHECK IF BURN IS OUT OF RANGE
+0132   051E B0 03               BCS     BURN_OR      ;IF SO, BRANCH TO BURN O.R.
+0133   0520 85 0A               STA     $0A          ;STORE COMPLETED BURN AT "0A"
+0134   0522 60                  RTS                  ;RETURN
+0135   0523 20 67 09    BURN_OR JSR     PR_BURN_OR   ;PRINT "BURN OUT OF RANGE"
+0136   0526 4C 00 05            JMP     INPUT        ;GO TO INPUT
+0137   0529 A5 0B       OUT     LDA     $0B          ;LDA W/1ST DIGIT
+0138   052B 85 0A               STA     $0A          ;STORE AT BURN LOC. (0A)
+0139   052D 60                  RTS                  ;RETURN
+0140   052E             
+0141   052E             ;                  FUEL SUBTRACT
+0142   052E             
+0143   052E             FUEL_SUBTRACT
+0144   052E F8                  SED                  ;SET DECIMAL MODE
+0145   052F 38                  SEC                  ;SET CARRY FLAG
+0146   0530 A5 06               LDA     $06          ;GET FUEL LO BYTE
+0147   0532 E5 0A               SBC     $0A          ;SUBTRACT BURN
+0148   0534 85 0B               STA     $0B          ;STORE TEMP. RESULT AT 0B
+0149   0536 A5 07               LDA     $07          ;GET FUEL HI BYTE
+0150   0538 E9 00               SBC     #$00         ;SUBTRACT 00
+0151   053A 85 0C               STA     $0C          ;STORE TEMP. RESULT AT 0C
+0152   053C AD 07 00            .BYTE   $AD,$07,$00  ;GET OLD FUEL HI BYTE
+0153   053F C9 01               CMP     #$01         ;COMPARE TO 01
+0154   0541 F0 0C               BEQ     STORE        ;IF=BRANCH TO STORE
+0155   0543 A5 06               LDA     $06          ;GET OLD FUEL LO BYTE
+0156   0545 C5 0A               CMP     $0A          ;CHECK IF > =BURN
+0157   0547 F0 02               BEQ     FLAGSET      ;IF=BRANCH TO FLAGSET
+0158   0549 B0 04               BCS     STORE        ;IF FUEL LO > BURN BRANCH TO STORE
+0159   054B A9 FF       FLAGSET LDA     #$FF         ;LDA W/FF
+0160   054D 85 08               STA     $08          ;SET OUT OF FUEL FLAG
+0161   054F A5 0B       STORE   LDA     $0B          ;LOAD A W/NEW FUEL LO BYTE
+0162   0551 85 06               STA     $06          ;STORE AT FUEL LO
+0163   0553 A5 0C               LDA     $0C          ;LOAD A W/NEW FUEL HI BYTE
+0164   0555 85 07               STA     $07          ;STORE AT FUEL HI
+0165   0557 60                  RTS
+0166   0558             
+0167   0558             ;                  VELOCITY
+0168   0558             
+0169   0558             VELOCITY
+0170   0558 F8                  SED                  ;SET DECIMAL MODE
+0171   0559 38                  SEC                  ;SET CARRY FLAG
+0172   055A 24 09               BIT     $09          ;CHECK SIGN FLAG
+0173   055C 10 18               BPL     GRAVITY_ADD  ;IF NOT SET BRANCH TO GRAVITY ADD
+0174   055E A5 04               LDA     $04          ;LOAD A W/VELOCITY (VLO)
+0175   0560 E9 05               SBC     #$05         ;SUBT. 5  COMPENSATE FOR GRAVITY
+0176   0562 85 0B               STA     $0B          ;STORE RESULT AT SCRATCH 1 (NEW VLO)
+0177   0564 C5 04               CMP     $04          ;COMPARE TO OLD VLO
+0178   0566 90 14               BCC     STORE_1      ;IF NEW VLO < OLD VLO BRANCH TO STORE 1
+0179   0568 38                  SEC                  ;SET CARRY FLAG
+0180   0569 A9 00               LDA     #$00         ;LOAD A W/00
+0181   056B E5 0B               SBC     $0B          ;SUBTRACT NEW VLO (CONVERT TO NEG. #)
+0182   056D 85 04               STA     $04          ;STORE NEW VLO
+0183   056F A9 00               LDA     #$00         ;LOAD A W/00
+0184   0571 85 09               STA     $09          ;CLEAR SIGN FLAG BYTE
+0185   0573 4C 7E 05            JMP     CHECK_1      ;JMP TO CHECK 1
+0186   0576             GRAVITY_ADD
+0187   0576 F8                  SED                  ;SET DECIMAL MODE
+0188   0577 18                  CLC                  ;CLEAR CARRY
+0189   0578 A5 04               LDA     $04          ;LOAD A W/VLO
+0190   057A 69 05               ADC     #$05         ;ADD 5 TO VLO  COMPENSATE FOR GRAVITY
+0191   057C 85 04       STORE_1 STA     $04          ;STORE NEW VLO
+0192   057E 24 09       CHECK_1 BIT     $09          ;CHECK SIGN FLAG BYTE
+0193   0580 10 09               BPL     BURNSUBT     ;IF CLEAR BRANCH TO BURNSUBT.
+0194   0582 18                  CLC                  ;CLEAR CARRY FLAG
+0195   0583 A5 04               LDA     $04          ;LOAD A W/VLO
+0196   0585 65 0A               ADC     $0A          ;ADD BURN TO VLO
+0197   0587 85 04               STA     $04          ;STORE NEW VLO
+0198   0589 D8                  CLD                  ;CLEAR DECIMAL MODE
+0199   058A 60                  RTS
+0200   058B             BURNSUBT
+0201   058B 38                  SEC                  ;SET CARRY FLAG
+0202   058C A5 04               LDA     $04          ;LOAD A W/VLO
+0203   058E E5 0A               SBC     $0A          ;SUBTRACT BURN FROM VLO
+0204   0590 85 0B               STA     $0B          ;STORE NEW VLO AT SCRATCH 1
+0205   0592 A5 0A               LDA     $0A          ;LOAD A W/BURN
+0206   0594 C9 00               CMP     #$00         ;CHECK FOR 00
+0207   0596 F0 19               BEQ     OUT_2        ;IF BURN=00 BRANCH TO OUT 2
+0208   0598 A5 0B               LDA     $0B          ;LDA W/NEW VLO
+0209   059A C5 04               CMP     $04          ;COMPARE TO OLD VLO
+0210   059C F0 02               BEQ     VELSUB       ;IF = BRANCH TO VELSUBT.
+0211   059E 90 0D               BCC     OUT_1        ;IF NEW VLO < OLD VLO TO OUT 1
+0212   05A0 38          VELSUB  SEC                  ;SET CARRY FLAG
+0213   05A1 A9 00               LDA     #$00         ;LDA W/00
+0214   05A3 E5 0B               SBC     $0B          ;SUBTRACT NEW VLO LEAVING NEG. #
+0215   05A5 85 04               STA     $04          ;STORE NEW VLO
+0216   05A7 A9 FF               LDA     #$FF         ;LDA W/FF
+0217   05A9 85 09               STA     $09          ;SET SIGN FLAG BYTE
+0218   05AB D8                  CLD                  ;CLEAR DECIMAL MODE
+0219   05AC 60                  RTS
+0220   05AD 85 04       OUT_1   STA     $04          ;STORE NEW VLO
+0221   05AF D8                  CLD                  ;CLEAR DECIMAL MODE
+0222   05B0 60                  RTS
+0223   05B1 A5 0B       OUT_2   LDA     $0B          ;LDA W/NEW VLO
+0224   05B3 85 04               STA     $04          ;STORE NEW VLO
+0225   05B5 D8                  CLD                  ;CLEAR DECIMAL MODE
+0226   05B6 60                  RTS
+0227   05B7             
+0228   05B7             ;                  HEIGHT
+0229   05B7             
+0230   05B7             HEIGHT_SUB
+0231   05B7 F8                  SED                  ;SET DECIMAL MODE
+0232   05B8 38                  SEC                  ;SET CARRY FLAG
+0233   05B9 24 09               BIT     $09          ;CHECK SIGN FLAG
+0234   05BB 30 25               BMI     HTADD        ;IF SET BRANCH TO HTADD
+0235   05BD A5 01               LDA     $01          ;LOAD A W/HEIGHT LO BYTE (HLO)
+0236   05BF E5 04               SBC     $04          ;SUBTRACT VELOCITY (VLO)
+0237   05C1 85 0B               STA     $0B          ;STORE NEW HLO AT SCRATCH 1
+0238   05C3 A5 02               LDA     $02          ;LDA W/HEIGHT HI BYTE (HHI)
+0239   05C5 F0 0B               BEQ     CMP1         ;IF HHI=00 BRANCH TO CMP1
+0240   05C7 E9 00               SBC     #$00         ;SUBTRACT IMAGINARY VHI FROM HHI
+0241   05C9 85 02               STA     $02          ;STORE NEW HHI
+0242   05CB 4C F1 05            JMP     OUT_2H       ;JUMP TO OUT 2
+0243   05CE A5 0B               LDA     $0B          ;LDA W/NEW HLO
+0244   05D0 F0 06               BEQ     ZERO_HHI     ;IF NEW HLO=00 BRANCH TO ZERO HHI
+0245   05D2 A5 01       CMP1    LDA     $01          ;LDA W/OLD HLO
+0246   05D4 C5 0B               CMP     $0B          ;COMPARE TO NEW HLO
+0247   05D6 B0 04               BCS     RELOAD       ;IF OLD HLO >= NEW HLO, GO TO RELOAD
+0248   05D8             ZERO_HHI
+0249   05D8 A9 00               LDA     #$00         ;LDA W/00
+0250   05DA F0 02               BEQ     OUT_1H       ;BRANCH TO OUT 1
+0251   05DC A5 0B       RELOAD  LDA     $0B          ;LDA W/NEW HLO
+0252   05DE 85 01       OUT_1H  STA     $01          ;STORE NEW HLO
+0253   05E0 D8                  CLD                  ;CLEAR DECIMAL MODE
+0254   05E1 60                  RTS
+0255   05E2 18          HTADD   CLC                  ;CLEAR CARRY FLAG
+0256   05E3 A5 01               LDA     $01          ;LDA W/HLO
+0257   05E5 65 04               ADC     $04          ;ADD VLO TO HLO
+0258   05E7 85 01               STA     $01          ;STORE NEW HLO
+0259   05E9 A5 02               LDA     $02          ;LDA W/HHI
+0260   05EB 69 00               ADC     #$00         ;ADD IMAGINARY VHI TO HHI
+0261   05ED 85 02               STA     $02          ;STORE NEW HHI
+0262   05EF D8                  CLD                  ;CLEAR DECIMAL MODE
+0263   05F0 60                  RTS
+0264   05F1 A5 0B       OUT_2H  LDA     $0B          ;LOAD A W/NEW HLO
+0265   05F3 85 01               STA     $01          ;STORE NEW HLO
+0266   05F5 D8                  CLD                  ;CLEAR DECIMAL MODE
+0267   05F6 60                  RTS
+0268   05F7             
+0269   05F7             ;                  INC TIME
+0270   05F7             
+0271   05F7             INC_TIME
+0272   05F7 F8                  SED                  ;SET DECIMAL MODE
+0273   05F8 18                  CLC                  ;CLEAR CARRY FLAG
+0274   05F9 A5 00               LDA     $00          ;LDA W/TIME
+0275   05FB 69 01               ADC     #$01         ;ADD 1 TO TIME
+0276   05FD 85 00               STA     $00          ;STORE NEW TIME
+0277   05FF D8                  CLD                  ;CLEAR DECIMAL MODE
+0278   0600 60                  RTS
+0279   0601             
+0280   0601             ;                  PRINT STRING
+0281   0601             
+0282   0601             PRINT_STRING
+0283   0601 A0 00               LDY     #$00         ;ZERO Y REG
+0284   0603 B9 85 07    LOOP    LDA     $0785,Y      ;VALUES IN BOXES GET PLUGGED IN
+0285   0606                                          ; BY STRING ROUTINES/GET CHARACTER
+0286   0606 20 C6 72            JSR     WRT          ;PRINT CHARACTER
+0287   0609 C0 AB               CPY     #$AB         ;VALUE IN BOX GETS PLUGGED IN BY
+0288   060B                                          ; STRING ROUTINES/CHECK FOR END
+0289   060B F0 04               BEQ     OUT_PS       ;ON END GO TO OUT
+0290   060D C8                  INY                  ;INCREMENT Y TO NEXT CHARACTER
+0291   060E 4C 03 06            JMP     LOOP         ;JUMP TO LOOP
+0292   0611 60          OUT_PS  RTS
+0293   0612             
+0294   0612             ;                  PRINT DATA
+0295   0612             
+0296   0612             PRINT_DATA
+0297   0612 20 77 73            JSR     SPACE        ;PRINT A SPACE
+0298   0615 20 77 73            JSR     SPACE        ;SPACE
+0299   0618 A5 00               LDA     $00          ;LOAD A W/TIME
+0300   061A 20 B1 72            JSR     WROB         ;PRINT TIME BYTE
+0301   061D A0 0D               LDY     #$0D         ;LOAD Y REG. W/13 SPACES
+0302   061F 20 77 73    LOOP_1  JSR     SPACE        ;SPACE
+0303   0622 88                  DEY                  ;Y REG NOW HAS 1 LESS SPACE
+0304   0623 D0 FA               BNE     LOOP_1       ;IF Y IS NOT 00 THEN LOOP 1
+0305   0625 A5 02               LDA     $02          ;LDA W/HEIGHT HI BYTE
+0306   0627 20 B1 72            JSR     WROB         ;PRINT HEIGHT HI
+0307   062A A5 01               LDA     $01          ;LDA W/HEIGHT LO BYTE
+0308   062C 20 B1 72            JSR     WROB         ;TYPE HEIGHT LO
+0309   062F A0 0A               LDY     #$0A         ;LOAD Y REG W/10 SPACES
+0310   0631 20 77 73    LOOP_2  JSR     SPACE        ;SPACE
+0311   0634 88                  DEY                  ;DECREMENT Y REG.
+0312   0635 D0 FA               BNE     LOOP_2       ;LOOP UNTIL DONE
+0313   0637 24 09               BIT     $09          ;CHECK SIGN FLAG
+0314   0639 30 07               BMI     PRINT_PLUS   ;IF SET BRANCH TO PRINT PLUS
+0315   063B A9 2D               LDA     #$2D         ;LDA W/ASCII (-) MINUS
+0316   063D 20 C6 72            JSR     WRT          ;PRINT IT
+0317   0640 F0 05               BEQ     LOAD_V       ;GO TO LOADV (A CAN'T=00)
+0318   0642             PRINT_PLUS
+0319   0642 A9 2B               LDA     #$2B         ;LDA W/ASCII + (PLUS)
+0320   0644 20 C6 72            JSR     WRT          ;PRINT IT
+0321   0647 A5 04       LOAD_V  LDA     $04          ;LDA W/VELOCITY BYTE
+0322   0649 20 B1 72            JSR     WROB         ;PRINT VELOCITY
+0323   064C 24 08               BIT     $08          ;CHECK OUT OF FUEL FLAG
+0324   064E 10 01               BPL     $+3          ;IF CLEAR BRANCH TO PRINT FUEL
+0325   0650 60                  RTS                  ;GET OUT HERE IF OUT OF FUEL
+0326   0651 A0 0C               LDY     #$0C         ;LOAD Y W/12 SPACES
+0327   0653 20 77 73    LOOP_3  JSR     SPACE        ;SPACE
+0328   0656 88                  DEY                  ;DEC. Y REG.
+0329   0657 D0 FA               BNE     LOOP_3       ;LOOP UNTIL DONE
+0330   0659 A5 07               LDA     $07          ;LDA W/FUEL HI BYTE
+0331   065B 20 B1 72            JSR     WROB         ;PRINT FUEL HI BYTE
+0332   065E A5 06               LDA     $06          ;LDA W/FUEL LO BYTE
+0333   0660 20 B1 72            JSR     WROB         ;PRINT FUEL LO BYTE
+0334   0663 A0 0B               LDY     #$0B         ;LOAD Y W/11 SPACES
+0335   0665 20 77 73    LOOP_4  JSR     SPACE        ;SPACE
+0336   0668 88                  DEY                  ;DEC. Y REG.
+0337   0669 D0 FA               BNE     LOOP_4       ;LOOP UNTIL DONE
+0338   066B A9 3F               LDA     #$3F         ;LDA W/ASCII ? (QUESTION MARK)
+0339   066D 20 C6 72            JSR     WRT          ;PRINT IT
+0340   0670 60                  RTS
+0341   0671             
+0342   0671             ;                  CHARACTER STRING ROUTINES
+0343   0671             
+0344   0671             PR_INSTRUCTIONS
+0345   0671 A9 84               LDA     #$84
+0346   0673 8D 04 06            STA     $0604
+0347   0676 A9 06               LDA     #$06
+0348   0678 8D 05 06            STA     $0605
+0349   067B A9 ED               LDA     #$ED
+0350   067D 8D 0A 06            STA     $060A
+0351   0680 20 01 06            JSR     PRINT_STRING
+0352   0683 60                  RTS
+0353   0684 4C 55 4E 41         .TEXT   "LUNAR LANDER"
+0353   0688 52 20 4C 41 
+0353   068C 4E 44 45 52 
+0354   0690 0D 0A 0A            .BYTE   $0D,$0A,$0A
+0355   0693 4D 49 4E 55         .TEXT   "MINUS VELOCITY (-) MEANS DOWNWARD MOVEMENT"
+0355   0697 53 20 56 45 
+0355   069B 4C 4F 43 49 
+0355   069F 54 59 20 28 
+0355   06A3 2D 29 20 4D 
+0355   06A7 45 41 4E 53 
+0355   06AB 20 44 4F 57 
+0355   06AF 4E 57 41 52 
+0355   06B3 44 20 4D 4F 
+0355   06B7 56 45 4D 45 
+0355   06BB 4E 54 
+0356   06BD 0D 0A               .BYTE   $0D,$0A
+0357   06BF 50 4C 55 53         .TEXT   "PLUS  VELOCITY (+) MEANS UPWARD MOVEMENT"
+0357   06C3 20 20 56 45 
+0357   06C7 4C 4F 43 49 
+0357   06CB 54 59 20 28 
+0357   06CF 2B 29 20 4D 
+0357   06D3 45 41 4E 53 
+0357   06D7 20 55 50 57 
+0357   06DB 41 52 44 20 
+0357   06DF 4D 4F 56 45 
+0357   06E3 4D 45 4E 54 
+0358   06E7 0D 0A 0A            .BYTE   $0D,$0A,$0A
+0359   06EA 4D 41 58 49         .TEXT   "MAXIMUM BURN IS 30 UNITS/SEC.  (BURN MAY BE ANY INTEGER FROM 0 TO 30)"
+0359   06EE 4D 55 4D 20 
+0359   06F2 42 55 52 4E 
+0359   06F6 20 49 53 20 
+0359   06FA 33 30 20 55 
+0359   06FE 4E 49 54 53 
+0359   0702 2F 53 45 43 
+0359   0706 2E 20 20 28 
+0359   070A 42 55 52 4E 
+0359   070E 20 4D 41 59 
+0359   0712 20 42 45 20 
+0359   0716 41 4E 59 20 
+0359   071A 49 4E 54 45 
+0359   071E 47 45 52 20 
+0359   0722 46 52 4F 4D 
+0359   0726 20 30 20 54 
+0359   072A 4F 20 33 30 
+0359   072E 29 
+0360   072F 0D 0A               .BYTE   $0D,$0A
+0361   0731 41 20 42 55         .TEXT   "A BURN OF 5 UNITS/SEC IS REQUIRED TO CANCEL GRAVITY."
+0361   0735 52 4E 20 4F 
+0361   0739 46 20 35 20 
+0361   073D 55 4E 49 54 
+0361   0741 53 2F 53 45 
+0361   0745 43 20 49 53 
+0361   0749 20 52 45 51 
+0361   074D 55 49 52 45 
+0361   0751 44 20 54 4F 
+0361   0755 20 43 41 4E 
+0361   0759 43 45 4C 20 
+0361   075D 47 52 41 56 
+0361   0761 49 54 59 2E 
+0362   0765 0D 0A 0A            .BYTE   $0D,$0A,$0A
+0363   0768 47 4F 4F 44         .TEXT   "GOOD LUCK!"
+0363   076C 20 4C 55 43 
+0363   0770 4B 21 
+0364   0772             
+0365   0772             PR_HEADINGS
+0366   0772 A9 85               LDA     #$85
+0367   0774 8D 04 06            STA     $0604
+0368   0777 A9 07               LDA     #$07
+0369   0779 8D 05 06            STA     $0605
+0370   077C A9 AB               LDA     #$AB
+0371   077E 8D 0A 06            STA     $060A
+0372   0781 20 01 06            JSR     PRINT_STRING
+0373   0784 60                  RTS
+0374   0785 43 4F 4E 54         .TEXT   "CONTROL TO LUNAR MODULE:"
+0374   0789 52 4F 4C 20 
+0374   078D 54 4F 20 4C 
+0374   0791 55 4E 41 52 
+0374   0795 20 4D 4F 44 
+0374   0799 55 4C 45 3A 
+0375   079D 0D 0A               .BYTE   $0D,$0A
+0376   079F 42 45 47 49         .TEXT   "BEGIN LANDING PROCEDURE"
+0376   07A3 4E 20 4C 41 
+0376   07A7 4E 44 49 4E 
+0376   07AB 47 20 50 52 
+0376   07AF 4F 43 45 44 
+0376   07B3 55 52 45 
+0377   07B6 0D 0A 0A 0A         .BYTE   $0D,$0A,$0A,$0A
+0378   07BA 20 54 49 4D         .TEXT   " TIME           HEIGHT      VELOCITY       FUEL UNITS       BURN"
+0378   07BE 45 20 20 20 
+0378   07C2 20 20 20 20 
+0378   07C6 20 20 20 20 
+0378   07CA 48 45 49 47 
+0378   07CE 48 54 20 20 
+0378   07D2 20 20 20 20 
+0378   07D6 56 45 4C 4F 
+0378   07DA 43 49 54 59 
+0378   07DE 20 20 20 20 
+0378   07E2 20 20 20 46 
+0378   07E6 55 45 4C 20 
+0378   07EA 55 4E 49 54 
+0378   07EE 53 20 20 20 
+0378   07F2 20 20 20 20 
+0378   07F6 42 55 52 4E 
+0379   07FA 0D 0A               .BYTE   $0D,$0A
+0380   07FC 28 53 45 43         .TEXT   "(SECS)          (FEET)      (FT/SEC)        REMAINING"
+0380   0800 53 29 20 20 
+0380   0804 20 20 20 20 
+0380   0808 20 20 20 20 
+0380   080C 28 46 45 45 
+0380   0810 54 29 20 20 
+0380   0814 20 20 20 20 
+0380   0818 28 46 54 2F 
+0380   081C 53 45 43 29 
+0380   0820 20 20 20 20 
+0380   0824 20 20 20 20 
+0380   0828 52 45 4D 41 
+0380   082C 49 4E 49 4E 
+0380   0830 47 
+0381   0831             
+0382   0831             PR_OUT_OF_FUEL
+0383   0831 A9 48               LDA     #$48         ;LOAD A W/START LO BYTE OF THE
+0384   0833                                          ; CHAR. STRING
+0385   0833 8D 04 06            STA     $0604        ;STORE IT IN "PRINT STRING" 0604
+0386   0836 A9 08               LDA     #$08         ;LDA W/START HI BYTE OF THE STRING
+0387   0838 8D 05 06            STA     $0605        ;STORE IT IN "PRINT STRING" 0605
+0388   083B A9 0A               LDA     #$0A         ;LDA W/# OF CHAR. IN STRING
+0389   083D 8D 0A 06            STA     $060A        ;STORE IT IN "PRINT STRING" 060A
+0390   0840 20 01 06            JSR     PRINT_STRING ;PRINT THE STRING
+0391   0843 A9 FF               LDA     #$FF         ;SET THE "OUT OF FUEL PRINTED"
+0392   0845 85 05               STA     $05          ;FLAG - THIS ROUTINE ONLY, NOT TYPICAL
+0393   0847 60                  RTS                  ;RETURN
+0394   0848 4F                  .BYTE   $4F          ;START OF ASCII DATA "O"
+0395   0849 55                  .BYTE   $55          ;"U"
+0396   084A 54                  .BYTE   $54          ;"T"
+0397   084B 20                  .BYTE   $20          ;SPACE
+0398   084C 4F                  .BYTE   $4F          ;"O"
+0399   084D 46                  .BYTE   $46          ;"F"
+0400   084E 20                  .BYTE   $20          ;SPACE
+0401   084F 46                  .BYTE   $46          ;"F"
+0402   0850 55                  .BYTE   $55          ;"U"
+0403   0851 45                  .BYTE   $45          ;"E"
+0404   0852 4C                  .BYTE   $4C          ;"L"
+0405   0853             
+0406   0853             PR_ON_THE_MOON
+0407   0853 A9 66               LDA     #$66
+0408   0855 8D 04 06            STA     $0604
+0409   0858 A9 08               LDA     #$08
+0410   085A 8D 05 06            STA     $0605
+0411   085D A9 0A               LDA     #$0A
+0412   085F 8D 0A 06            STA     $060A
+0413   0862 20 01 06            JSR     PRINT_STRING
+0414   0865 60                  RTS
+0415   0866 4F 4E 20 54         .TEXT   "ON THE MOON"
+0415   086A 48 45 20 4D 
+0415   086E 4F 4F 4E 
+0416   0871             
+0417   0871             PR_PERFECT
+0418   0871 A9 84               LDA     #$84
+0419   0873 8D 04 06            STA     $0604
+0420   0876 A9 08               LDA     #$08
+0421   0878 8D 05 06            STA     $0605
+0422   087B A9 24               LDA     #$24
+0423   087D 8D 0A 06            STA     $060A
+0424   0880 20 01 06            JSR     PRINT_STRING
+0425   0883 60                  RTS
+0426   0884 50 45 52 46         .TEXT   "PERFECT LANDING!"
+0426   0888 45 43 54 20 
+0426   088C 4C 41 4E 44 
+0426   0890 49 4E 47 21 
+0427   0894 07 07 07 07         .BYTE   $07,$07,$07,$07,$0D,$0A
+0427   0898 0D 0A 
+0428   089A 43 4F 4E 47         .TEXT   "CONGRATULATIONS"
+0428   089E 52 41 54 55 
+0428   08A2 4C 41 54 49 
+0428   08A6 4F 4E 53 
+0429   08A9             
+0430   08A9             PR_STRANDED
+0431   08A9 A9 BC               LDA     #$BC
+0432   08AB 8D 04 06            STA     $0604
+0433   08AE A9 08               LDA     #$08
+0434   08B0 8D 05 06            STA     $0605
+0435   08B3 A9 49               LDA     #$49
+0436   08B5 8D 0A 06            STA     $060A
+0437   08B8 20 01 06            JSR     PRINT_STRING
+0438   08BB 60                  RTS
+0439   08BC 57 45 4C 4C         .TEXT   "WELL, YOU GOT DOWN ALIVE, BUT DAMAGE TO YOUR CRAFT"
+0439   08C0 2C 20 59 4F 
+0439   08C4 55 20 47 4F 
+0439   08C8 54 20 44 4F 
+0439   08CC 57 4E 20 41 
+0439   08D0 4C 49 56 45 
+0439   08D4 2C 20 42 55 
+0439   08D8 54 20 44 41 
+0439   08DC 4D 41 47 45 
+0439   08E0 20 54 4F 20 
+0439   08E4 59 4F 55 52 
+0439   08E8 20 43 52 41 
+0439   08EC 46 54 
+0440   08EE 0D 0A               .BYTE   $0D,$0A
+0441   08F0 48 41 53 20         .TEXT   "HAS STRANDED YOU HERE!"
+0441   08F4 53 54 52 41 
+0441   08F8 4E 44 45 44 
+0441   08FC 20 59 4F 55 
+0441   0900 20 48 45 52 
+0441   0904 45 21 
+0442   0906             
+0443   0906             PR_CREAMED
+0444   0906 A9 19               LDA     #$19
+0445   0908 8D 04 06            STA     $0604
+0446   090B A9 09               LDA     #$09
+0447   090D 8D 05 06            STA     $0605
+0448   0910 A9 28               LDA     #$28
+0449   0912 8D 0A 06            STA     $060A
+0450   0915 20 01 06            JSR     PRINT_STRING
+0451   0918 60                  RTS
+0452   0919 59 4F 55 20         .TEXT   "YOU JUST CREAMED A 29 MEGABUCK LANDER!"
+0452   091D 4A 55 53 54 
+0452   0921 20 43 52 45 
+0452   0925 41 4D 45 44 
+0452   0929 20 41 20 32 
+0452   092D 39 20 4D 45 
+0452   0931 47 41 42 55 
+0452   0935 43 4B 20 4C 
+0452   0939 41 4E 44 45 
+0452   093D 52 21 
+0453   093F 07 07 07 07         .BYTE   $07,$07,$07,$07
+0454   0943             
+0455   0943             PR_TRY_AGAIN
+0456   0943 A9 56               LDA     #$56
+0457   0945 8D 04 06            STA     $0604
+0458   0948 A9 09               LDA     #$09
+0459   094A 8D 05 06            STA     $0605
+0460   094D A9 10               LDA     #$10
+0461   094F 8D 0A 06            STA     $060A
+0462   0952 20 01 06            JSR     PRINT_STRING
+0463   0955 60                  RTS
+0464   0956 54 52 59 20         .TEXT   "TRY AGAIN?  (Y/N)"
+0464   095A 41 47 41 49 
+0464   095E 4E 3F 20 20 
+0464   0962 28 59 2F 4E 
+0464   0966 29 
+0465   0967             
+0466   0967             PR_BURN_OR
+0467   0967 20 8A 72            JSR     CRLF
+0468   096A A9 7D               LDA     #$7D
+0469   096C 8D 04 06            STA     $0604
+0470   096F A9 09               LDA     #$09
+0471   0971 8D 05 06            STA     $0605
+0472   0974 A9 1C               LDA     #$1C
+0473   0976 8D 0A 06            STA     $060A
+0474   0979 20 01 06            JSR     PRINT_STRING
+0475   097C 60                  RTS
+0476   097D 42 55 52 4E         .TEXT   "BURN OUT OF RANGE.     BURN ?"
+0476   0981 20 4F 55 54 
+0476   0985 20 4F 46 20 
+0476   0989 52 41 4E 47 
+0476   098D 45 2E 20 20 
+0476   0991 20 20 20 42 
+0476   0995 55 52 4E 20 
+0476   0999 3F 
+0477   099A             
+0478   099A             PR_CONTROL_OUT
+0479   099A A9 AD               LDA     #$AD
+0480   099C 8D 04 06            STA     $0604
+0481   099F A9 09               LDA     #$09
+0482   09A1 8D 05 06            STA     $0605
+0483   09A4 A9 0A               LDA     #$0A
+0484   09A6 8D 0A 06            STA     $060A
+0485   09A9 20 01 06            JSR     PRINT_STRING
+0486   09AC 60                  RTS
+0487   09AD 43 4F 4E 54         .TEXT   "CONTROL OUT"
+0487   09B1 52 4F 4C 20 
+0487   09B5 4F 55 54 
+0488   09B8             
+0489   09B8                     .END
+
+
+
+Label        Value      Label        Value      Label        Value
+------------------      ------------------      ------------------
+BURN_OR       0523      BURNSUBT      058B      CRLF          728A      
+CHECKLO       0366      CHECK_1       057E      CMP1          05D2      
+DOWN          036D      FUEL_SUB      034B      FUEL_SUBTRACT 052E      
+FLAGSET       054B      GRAVITY_ADD   0576      HEXIT         73EB      
+HEIGHT        0359      HEIGHT_SUB    05B7      HTADD         05E2      
+INPUT_BURN    0348      INPUT         0500      INC_TIME      05F7      
+JMPBACK       03B6      LOOP          0603      LOOP_1        061F      
+LOOP_2        0631      LOAD_V        0647      LOOP_3        0653      
+LOOP_4        0665      OUT           0529      OUT_1         05AD      
+OUT_2         05B1      OUT_1H        05DE      OUT_2H        05F1      
+OUT_PS        0611      PRINT_NEXT    032E      PERFECT       0397      
+PRINT_STRING  0601      PRINT_DATA    0612      PRINT_PLUS    0642      
+PR_INSTRUCTIONS 0671      PR_HEADINGS   0772      PR_OUT_OF_FUEL 0831      
+PR_ON_THE_MOON 0853      PR_PERFECT    0871      PR_STRANDED   08A9      
+PR_CREAMED    0906      PR_TRY_AGAIN  0943      PR_BURN_OR    0967      
+PR_CONTROL_OUT 099A      RDT           72E9      RESTART       0309      
+RELOAD        05DC      START         7086      SPACE         7377      
+STRANDED      0391      STORE         054F      STORE_1       057C      
+TRY_AGAIN     039A      VELOCITY      0558      VELSUB        05A0      
+WROB          72B1      WRT           72C6      ZERO_HHI      05D8      
+
+tasm: Number of errors = 0
